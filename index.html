@@ -61,7 +61,7 @@ dialog .close{width:100%;min-height:48px;border:0;border-radius:10px;background:
 </main>
 <footer><button id="demo">시범</button><button id="pause">멈춤</button><button id="line" hidden>뒷줄 내리기</button><button class="main" id="act">슛</button></footer>
 <dialog id="dset"><h2>설정</h2>
- <label>안내 보기 (공격은 제외)<input type="checkbox" id="guide"></label>
+ <label>안내 보기 (13 압박)<input type="checkbox" id="guide"></label>
  <label>상대 수준<select id="level"><option value="0">쉬움</option><option value="1">보통</option><option value="2">어려움</option></select></label>
  <label>속도<select id="speed"><option value="0.5">천천히</option><option value="0.75">보통</option><option value="1">실제 속도</option></select></label>
  <label>좌우<select id="side2"><option value="0">판서대로</option><option value="1">반대로</option><option value="2">번갈아</option></select></label>
@@ -73,11 +73,12 @@ dialog .close{width:100%;min-height:48px;border:0;border-radius:10px;background:
  <li><b>슛</b>: 슛 버튼이나 골대를 눌러요.</li>
  <li><b>공격 1</b>: “시작”을 누르고 상황을 보세요. 가드가 “들어가!”라고 하면 5번을 골밑으로 보내요. 3번이 가까이 있으면 3번에게 주고 1번을 3번 뒤로 돌려요. 늦거나 먼저 움직이면 다시 해요. 패스나 슛이 틀려도 바로 멈추고 이유를 알려 줘요.</li>
  <li><b>공격 2</b>: 2번에게 패스하고 1번을 바로 골밑으로 보내 다시 받아요. 그다음 수비 위치를 보고 슛, 밖으로 빼기, 다른 선수의 컷인 중에서 골라요. 틀리면 바로 멈춰요.</li>
+ <li><b>엔드라인</b>: 5번을 4번 수비 옆에 붙여 스크린을 걸고, 4번을 5번 뒤로 돌려 골밑으로 보내요. 그다음 4번, 5번, 바깥의 2번과 3번 중 빈 사람에게 줘요.</li>
  <li><b>13 압박</b>: “13!”을 누르고, 앞줄 선수를 공 가진 상대 위로 끌면 계속 따라붙어요. 뒷줄은 버튼으로 내리고 올려요.</li></ul>
- <h2>패스 길 색</h2><p>공격 1과 2에서는 멈춘 뒤에만 보여요.</p><ul><li>초록 실선은 안전해요.</li><li>주황 점선은 아슬아슬해요.</li><li>빨간 점선은 끊겨요.</li></ul>
+ <h2>패스 길 색</h2><p>공격과 아웃 상황에서는 멈춘 뒤에만 보여요.</p><ul><li>초록 실선은 안전해요.</li><li>주황 점선은 아슬아슬해요.</li><li>빨간 점선은 끊겨요.</li></ul>
  <h2>성공 기준</h2><p>전술 순서를 지키고 빈 선수가 슛하면 성공이에요. 슛이 빗나가도 성공으로 세요. 압박은 쉬운 슛을 주지 않으면 성공이에요. 상대는 매번 다르게 움직여요.</p>
  <button class="close">닫기</button></dialog>
-<script src="sim.js?v=4"></script>
+<script src="sim.js?v=5"></script>
 <script>
 const {Sim,DRILLS,RIM,D}=Hoops,$=s=>document.querySelector(s),cv=$('#c'),g=cv.getContext('2d');
 const KEY='hoops-drill-v1';let S={drill:'tri',guide:true,mode:'mix',level:0,speed:.5,side:0,names:{},stat:{}};
@@ -128,7 +129,7 @@ function ui(){const d=DRILLS[S.drill];$('#goal').textContent=d.goal;$('#line').h
  $('#steps').hidden=!!d.quiz&&!demo;$('#modes').hidden=S.drill!=='tri';document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));$('#steps').innerHTML=sim.steps.map(t=>`<li>${t}</li>`).join('');const t=stat();$('#stat').textContent=t.n?`${t.n}번 중 ${t.ok}번 성공 · 연속 ${t.run} (최고 ${t.best})`:'아직 기록이 없어요';$('#dots').innerHTML=t.last.map(o=>`<i class="${o?'ok':''}"></i>`).join('');live()}
 let htxt='',buzz=false;
 function live(){const s=sim;hint=s.hint();[...$('#steps').children].forEach((l,i)=>l.classList.toggle('on',!!s.done[i]));
- let t=s.result?'':paused?'멈췄어요. 이 상태에서 다음 움직임을 정할 수 있어요.':sim.quiz&&!demo?(!s.d.call?(s.started?'':'준비되면 첫 패스로 시작하세요.'):!s.started?'“시작”을 누르고 어떤 상황인지 보세요.':s.B?(s.done[0]?'':'가드가 부르는지, 3번이 가까운지 보세요.'):!s.told?'가드가 부르는지, 3번이 가까운지 보세요.':!s.done[0]?'가드: “5번, 들어가!”':''):guideOn()?hint?.text||'':s.started?'':(s.def?'“13!”을 외치면 시작해요.':'첫 움직임을 하면 시작해요.');
+ let t=s.result?'':paused?'멈췄어요. 이 상태에서 다음 움직임을 정할 수 있어요.':sim.quiz&&!demo?(!s.d.call?(s.started?'':'준비되면 시작하세요. 첫 움직임부터 시간이 가요.'):!s.started?'“시작”을 누르고 어떤 상황인지 보세요.':s.B?(s.done[0]?'':'가드가 부르는지, 3번이 가까운지 보세요.'):!s.told?'가드가 부르는지, 3번이 가까운지 보세요.':!s.done[0]?'가드: “5번, 들어가!”':''):guideOn()?hint?.text||'':s.started?'':(s.def?'“13!”을 외치면 시작해요.':'첫 움직임을 하면 시작해요.');
  if(t!==htxt)$('#hint').textContent=htxt=t;
  const a=$('#act');a.textContent=s.def?(s.called?'압박 중':'13!'):'슛';a.disabled=!!s.result||(s.def?s.called:!(s.ball.h&&!s.inbound));if(s.d.call&&!s.started)a.textContent='시작';
  if(s.told&&!buzz){buzz=true;if(!demo)navigator.vibrate?.(80)}if(!s.told)buzz=false;
