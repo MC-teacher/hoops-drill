@@ -83,7 +83,7 @@ dialog .close{width:100%;min-height:48px;border:0;border-radius:10px;background:
  <li><b>엔드라인</b>: 5번을 4번 수비 옆에 붙여 스크린을 걸고, 4번을 5번 뒤로 돌려 골밑으로 보내요. 그다음 4번, 5번, 바깥의 2번과 3번 중 빈 사람에게 줘요.</li>
  <li><b>13 압박</b>: “13!”을 누르고, 앞줄 선수를 공 가진 상대 위로 끌면 계속 따라붙어요. 뒷줄은 버튼으로 내리고 올려요.</li></ul>
  <h2>패스 길 색</h2><p>공격과 아웃 상황에서는 멈춘 뒤에만 보여요.</p><ul><li>초록 실선은 안전해요.</li><li>주황 점선은 아슬아슬해요.</li><li>빨간 점선은 끊겨요.</li></ul>
- <h2>성공 기준</h2><p>전술 순서를 지키고 빈 선수가 슛하면 성공이에요. 슛이 빗나가도 성공으로 세요. 한 전술을 50번 이상 하면 랭킹에 올라요. 점수는 성공 횟수 × 성공률이에요. ‘이 상황 다시’로 푼 것은 기록에 넣지 않아요. 압박은 쉬운 슛을 주지 않으면 성공이에요. 상대는 매번 다르게 움직여요.</p>
+ <h2>성공 기준</h2><p>전술 순서를 지키고 빈 선수가 슛하면 성공이에요. 슛이 빗나가도 성공으로 세요. 한 번만 해도 랭킹에 올라요. 전술마다 50번을 목표로 해 보세요. 점수는 성공 횟수 × 성공률이에요. ‘이 상황 다시’로 푼 것은 기록에 넣지 않아요. 압박은 쉬운 슛을 주지 않으면 성공이에요. 상대는 매번 다르게 움직여요.</p>
  <button class="close">닫기</button></dialog>
 <script src="sim.js?v=10"></script>
 <script>
@@ -97,25 +97,25 @@ const lab=i=>sim.swap&&(i===1||i===2)?3-i:i,T=t=>sim.swap?t.replace(/([23])번/g
 let resume=false,cold=true,sim,flip=false,paused=false,demo=false,demoNext=0,drag=null,sc=20,reps=0,raf=0,last=0,wasRes=null,hint=null;
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 /* ---- 이름과 기록: 구글 시트에 쌓는다 ---- */
-const API='https://script.google.com/macros/s/AKfycbzPeEkjp7ghxHwNnNxn6YwBWtNXgYmPIss1jyemBpA-_xoKFV6-GB8FZEYV9t-k8sf2Mw/exec',MIN=50;let me='',ranks=null,online=true,replay=false,sending=false;const ses={};
+const API='https://script.google.com/macros/s/AKfycbzPeEkjp7ghxHwNnNxn6YwBWtNXgYmPIss1jyemBpA-_xoKFV6-GB8FZEYV9t-k8sf2Mw/exec',GOAL=50;let me='',ranks=null,online=true,replay=false,sending=false;const ses={};
 const stat=()=>(ses[me]??={})[S.drill]??={n:0,ok:0,run:0,best:0,last:[],rank:0};
 const QK='hoops-queue-v1';let Q=[];try{Q=JSON.parse(localStorage.getItem(QK)||'[]')}catch(e){}
 const saveQ=()=>{try{localStorage.setItem(QK,JSON.stringify(Q))}catch(e){}};
 async function call(body,keep){const r=await fetch(API,{method:'POST',body:JSON.stringify(body),keepalive:!!keep});const j=await r.json();if(!j.ok)throw Error(j.error);return j}
 /* 서버 기록 + 아직 못 보낸 기록 */
 function merge(j){ranks=j.rank;online=true;if(j.name!==me)return;const all=ses[me]??={};for(const d in DRILLS){const m=j.me[d]||{n:0,ok:0,best:0,rank:0},t=all[d]??={n:0,ok:0,run:0,best:0,last:[]};let n=m.n,ok=m.ok,best=m.best;for(const b of Q)if(b.name===me&&b.add[d]){n+=b.add[d].n;ok+=b.add[d].ok;best=Math.max(best,b.add[d].best)}Object.assign(t,{n,ok,best:Math.max(best,t.best),rank:m.rank})}score()}
-function record(d,ok,run){let b=Q.find(x=>!x.sent&&x.name===me);if(!b)Q.push(b={id:Date.now().toString(36)+Math.random().toString(36).slice(2,10),name:me,add:{}});const a=b.add[d]??={n:0,ok:0,best:0};a.n++;a.ok+=ok?1:0;a.best=Math.max(a.best,run);saveQ();if(a.n>=5)flush()}
+function record(d,ok,run){let b=Q.find(x=>!x.sent&&x.name===me);if(!b)Q.push(b={id:Date.now().toString(36)+Math.random().toString(36).slice(2,10),name:me,add:{}});const a=b.add[d]??={n:0,ok:0,best:0};a.n++;a.ok+=ok?1:0;a.best=Math.max(a.best,run);saveQ();if(a.n>=5||ses[me][d].n<=3)flush()}
 async function flush(keep){if(sending||!Q.length)return;sending=true;try{while(Q.length){const b=Q[0];b.sent=true;saveQ();const j=await call({a:'add',name:b.name,id:b.id,add:b.add},keep);Q=Q.filter(x=>x!==b);saveQ();merge(j)}}catch(e){online=false;score()}sending=false}
 async function load(){await flush();try{merge(await call({a:'load',name:me}))}catch(e){online=false;score()}if($('#drank').open)showRank()}
 setInterval(()=>flush(),20000);addEventListener('visibilitychange',()=>{if(document.hidden)flush(true)});
-function score(){if(!sim)return;const t=stat(),p=t.n?Math.round(t.ok/t.n*100):0;$('#stat').textContent=!me?'':!t.n?`${me} · 아직 기록이 없어요`:`${me} · ${t.n}번 · 성공률 ${p}%`+(t.n<MIN?` · 랭킹까지 ${MIN-t.n}번`:t.rank?` · ${pts(t)}점 ${t.rank}위`:'');$('#dots').innerHTML=t.last.map(o=>`<i class="${o?'ok':''}"></i>`).join('')}
+function score(){if(!sim)return;const t=stat(),p=t.n?Math.round(t.ok/t.n*100):0;$('#stat').textContent=!me?'':!t.n?`${me} · 아직 기록이 없어요`:`${me} · ${t.n}${t.n<GOAL?'/'+GOAL:''}번 · ${p}% · ${pts(t)}점`+(t.rank?` ${t.rank}위`:'');$('#dots').innerHTML=t.last.map(o=>`<i class="${o?'ok':''}"></i>`).join('')}
 let rtab='tri';
 function showRank(){$('#rtabs').innerHTML=Object.entries(DRILLS).map(([k,d])=>`<button type="button" data-r="${k}" aria-pressed="${k===rtab}">${d.kind}<br>${d.name}</button>`).join('');
  const t=ses[me]?.[rtab]||{n:0,ok:0},l=$('#rlist'),a=ranks?.[rtab];l.innerHTML='';
- $('#rme').textContent=t.n<MIN?`${me}: ${t.n}번 했어요. ${MIN-t.n}번 더 하면 랭킹에 올라요.`:`${me}: ${t.rank?t.rank+'위, ':''}${pts(t)}점 (${t.n}번, 성공률 ${Math.round(t.ok/t.n*100)}%)`;
- $('#rnote').textContent=!online?'지금은 랭킹을 불러올 수 없어요. 기록은 이 기기에 보관했다가 연결되면 보내요.':!a?'불러오는 중이에요.':!a.length?`아직 ${MIN}번을 채운 사람이 없어요. 첫 번째가 되어 보세요!`:`점수는 성공 횟수 × 성공률이에요. 많이, 정확하게 할수록 높아요. ${MIN}번 이상 한 사람만 나와요.`;
+ $('#rme').textContent=!t.n?`${me}: 아직 안 했어요. 한 번만 해도 랭킹에 올라요.`:`${me}: ${t.rank?t.rank+'위, ':''}${pts(t)}점 (${t.n}번, 성공률 ${Math.round(t.ok/t.n*100)}%)`+(t.n<GOAL?` · 목표 ${GOAL}번까지 ${GOAL-t.n}번`:'');
+ $('#rnote').textContent=!online?'지금은 랭킹을 불러올 수 없어요. 기록은 이 기기에 보관했다가 연결되면 보내요.':!a?'불러오는 중이에요.':!a.length?'아직 한 사람이 없어요. 첫 번째가 되어 보세요!':`점수는 성공 횟수 × 성공률이에요. 많이, 정확하게 할수록 높아요. 목표는 ${GOAL}번이에요.`;
  (a||[]).forEach((r,i)=>{const li=document.createElement('li'),c=(g,x)=>{const e=document.createElement(g);e.textContent=x;li.append(e)};if(r.name===me)li.className='me';c('b',i&&r.ok===a[i-1].ok&&r.n===a[i-1].n?'':i+1);c('span',r.name);c('i',`${r.n}번 · ${Math.round(r.ok/r.n*100)}%`);c('em',pts(r)+'점');l.append(li)})}
-const pts=t=>t.n?Math.round(t.ok*t.ok/t.n):0;
+const pts=t=>t.n?Math.round(t.ok*t.ok/t.n*10)/10:0;
 const tidy=s=>s.normalize('NFC').replace(/[^가-힣a-zA-Z0-9 ]/g,'').replace(/ +/g,' ').trim().slice(0,12);
 function askName(){const d=$('#dname');$('#who').value='';$('#nerr').textContent='';$('#ncancel').hidden=!me;resume=!paused;paused=true;d.showModal();$('#who').focus()}
 function setName(n){me=n;try{sessionStorage.setItem('hoops-name',n)}catch(e){}score();load()}
