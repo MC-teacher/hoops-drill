@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>농구 전술 연습장</title>
+<meta name="description" content="우리 팀을 직접 움직이며 네 가지 농구 전술을 반복 연습하는 시뮬레이터">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%231f4fa8'/><path d='M2 16h28M16 2v28' stroke='white' stroke-width='2'/></svg>">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Do+Hyeon&display=swap');
+:root{--bg:#e3e8e6;--board:#f8faf9;--ink:#1d2624;--mute:#56635f;--line:#c3ccc8;--blue:#1f4fa8;--red:#b8321f;--go:#14795a;--warn:#a85b00;color-scheme:light}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden;word-break:keep-all;-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+header{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 16px 4px}
+h1{font:400 22px/1.2 "Do Hyeon",sans-serif;margin:0;flex:1}
+.ghost{background:none;border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 12px;background:var(--board)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px 16px}
+nav button{border:0;background:none;min-height:48px;padding:2px;border-bottom:3px solid transparent;line-height:1.2;font-size:14px;color:var(--mute)}
+nav small{display:block;font-size:12px}nav button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);font-weight:700}
+main{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 12px 0;gap:6px}
+#hint{min-height:46px;display:flex;align-items:center;padding:0 4px;font-weight:600;line-height:1.35}
+#stage{flex:1;min-height:0;position:relative;display:flex;justify-content:center;align-items:flex-start}
+canvas{touch-action:none;border-radius:10px;background:var(--board);box-shadow:0 1px 3px #0002;display:block;user-select:none}
+#side{padding:0 4px}
+#steps{list-style:none;display:flex;flex-wrap:wrap;gap:2px 14px;margin:0;padding:0;font-size:13px;color:var(--mute)}
+#steps li::before{content:"○ "}#steps li.on{color:var(--go);font-weight:700}#steps li.on::before{content:"● "}
+#score{font-size:13px;color:var(--mute);display:flex;gap:12px;align-items:center;min-height:24px}
+#dots{display:flex;gap:4px}#dots i{width:9px;height:9px;border-radius:50%;background:var(--red)}#dots i.ok{background:var(--go)}
+#goal,#keys{display:none}
+footer{padding:6px 16px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;min-height:68px}
+footer button{flex:1;min-height:52px;border-radius:10px;border:1px solid var(--line);background:var(--board);font-weight:700}
+footer button{white-space:nowrap;padding:0 4px;font-size:15px}footer .main{background:var(--blue);color:#fff;border-color:var(--blue);flex:1.5}footer .main:disabled{background:#8d9c98;border-color:#8d9c98;cursor:default}
+footer .alert{background:var(--warn);border-color:var(--warn);color:#fff}
+#result{position:absolute;left:0;right:0;bottom:0;margin:auto;max-width:460px;background:var(--board);border:2px solid var(--go);border-radius:12px;padding:12px 14px;box-shadow:0 6px 20px #0003}
+#result.bad{border-color:var(--red)}#result b{font:400 21px/1.25 "Do Hyeon",sans-serif;color:var(--go)}#result.bad b{color:var(--red)}
+#result p{margin:4px 0;font-size:15px}#result .v{color:var(--mute);font-size:14px}
+#result div{display:flex;gap:8px;margin-top:8px}#result button{flex:1;min-height:46px;border-radius:8px;border:1px solid var(--line);background:#fff;font-weight:700}#result .next{background:var(--blue);color:#fff;border-color:var(--blue)}
+[hidden]{display:none!important}
+dialog{border:0;border-radius:14px;padding:18px;width:min(440px,calc(100vw - 24px));max-height:88dvh;overflow:auto;color:var(--ink);background:var(--board)}dialog::backdrop{background:#1d262499}
+dialog h2{font:400 21px "Do Hyeon",sans-serif;margin:0 0 8px}dialog label{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--line)}
+dialog select,dialog input[type=text]{min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:#fff;font-size:16px;width:150px}dialog input[type=checkbox]{width:24px;height:24px;accent-color:var(--blue)}
+dialog p{font-size:14px;color:var(--mute);margin:8px 0}dialog ul{padding-left:20px;margin:6px 0 14px;font-size:15px}dialog li{margin:5px 0}
+dialog .close{width:100%;min-height:48px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:700;margin-top:10px}
+@media(min-width:900px){header,nav{max-width:1080px;width:100%;margin:0 auto}nav button{font-size:16px}
+ main{max-width:1080px;width:100%;margin:0 auto;display:grid;grid-template-columns:1fr 320px;grid-template-rows:auto 1fr;gap:8px 28px;padding:8px 16px 12px}
+ #stage{grid-row:1/3;grid-column:1}#hint{grid-column:2;font-size:19px;align-items:flex-start;min-height:84px}#side{grid-column:2}
+ #goal{display:block;margin:0 0 14px;color:var(--mute)}#steps{display:block;font-size:16px}#steps li{margin:8px 0}#score{margin-top:16px;font-size:15px;flex-wrap:wrap}
+ #keys{display:block;margin-top:18px;font-size:14px;color:var(--mute)}footer{max-width:1080px;width:100%;margin:0 auto}}
+@media(max-height:700px) and (max-width:899px){#steps{display:none}#hint{min-height:40px;font-size:15px}}
+</style></head><body>
+<header><h1>농구 전술 연습장</h1><button class="ghost" id="help">방법</button><button class="ghost" id="set">설정</button></header>
+<nav id="tabs" aria-label="전술 고르기"></nav>
+<main>
+ <div id="hint" aria-live="polite"></div>
+ <div id="stage"><canvas id="c" aria-label="농구 코트. 우리 팀은 파란 원, 상대 팀은 빨간 X예요."></canvas>
+  <div id="result" hidden><b></b><p class="w"></p><p class="v"></p><div><button id="same">같은 상황 다시</button><button class="next" id="nextb">다음</button></div></div></div>
+ <div id="side"><p id="goal"></p><ol id="steps"></ol><div id="score"><span id="stat"></span><span id="dots" aria-hidden="true"></span></div>
+ <p id="keys">키보드: 1~5 패스, 스페이스 슛/13, L 뒷줄, P 멈춤, Enter 다음</p></div>
+</main>
+<footer><button id="demo">시범</button><button id="pause">멈춤</button><button id="line" hidden>뒷줄 내리기</button><button class="main" id="act">슛</button></footer>
+<dialog id="dset"><h2>설정</h2>
+ <label>안내 보기<input type="checkbox" id="guide"></label>
+ <label>상대 수준<select id="level"><option value="0">쉬움</option><option value="1">보통</option><option value="2">어려움</option></select></label>
+ <label>속도<select id="speed"><option value="0.5">천천히</option><option value="0.75">보통</option><option value="1">실제 속도</option></select></label>
+ <label>좌우<select id="side2"><option value="0">판서대로</option><option value="1">반대로</option><option value="2">번갈아</option></select></label>
+ <h2 style="margin-top:16px">선수 이름</h2><p>이 전술에서 맡은 번호에 이름을 넣어요. 이름은 이 기기에만 저장돼요.</p><div id="names"></div>
+ <button class="close">닫기</button></dialog>
+<dialog id="dhelp"><h2>움직이는 방법</h2><ul>
+ <li><b>끌기</b>: 우리 선수(파란 원)를 끌면 그곳으로 뛰어요. 끄는 동안 시간이 느려져요.</li>
+ <li><b>누르기</b>: 동료를 누르면 공을 패스해요.</li>
+ <li><b>슛</b>: 슛 버튼이나 골대를 눌러요.</li>
+ <li><b>13 압박</b>: “13!”을 누르고, 앞줄 선수를 공 가진 상대 위로 끌면 계속 따라붙어요. 뒷줄은 버튼으로 내리고 올려요.</li></ul>
+ <h2>패스 길 색</h2><ul><li>초록 실선은 안전해요.</li><li>주황 점선은 아슬아슬해요.</li><li>빨간 점선은 끊겨요.</li></ul>
+ <h2>성공 기준</h2><p>전술 순서를 지키고 빈 선수가 슛하면 성공이에요. 슛이 빗나가도 성공으로 세요. 압박은 쉬운 슛을 주지 않으면 성공이에요. 상대는 매번 다르게 움직여요.</p>
+ <button class="close">닫기</button></dialog>
+<script src="sim.js"></script>
+<script>
+const {Sim,DRILLS,RIM,D}=Hoops,$=s=>document.querySelector(s),cv=$('#c'),g=cv.getContext('2d');
+const KEY='hoops-drill-v1';let S={drill:'tri',guide:true,level:0,speed:.5,side:0,names:{},stat:{}};
+try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
+if(!DRILLS[S.drill])S.drill='tri';
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let sim,flip=false,paused=false,demo=false,demoNext=0,drag=null,sc=20,reps=0,raf=0,last=0,wasRes=null,hint=null;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stat=()=>S.stat[S.drill]??={n:0,ok:0,run:0,best:0,last:[]};
+function start(variant){sim=new Sim(S.drill,{level:+S.level,variant});flip=S.side==1||(S.side==2&&reps%2==1);paused=false;drag=null;wasRes=null;demoNext=.8;$('#result').hidden=true;ui();size()}
+function size(){const v=DRILLS[S.drill].view,H=v[1]-v[0],st=$('#stage'),W=st.clientWidth,h=st.clientHeight;sc=Math.max(8,Math.min(W/15.6,h/H));const r=Math.min(3,devicePixelRatio||1),w=15.6*sc,hh=H*sc;cv.style.width=w+'px';cv.style.height=hh+'px';cv.width=w*r;cv.height=hh*r;g.setTransform(r,0,0,r,0,0)}
+const X=x=>((flip?15-x:x)+.3)*sc,Y=y=>(y-DRILLS[S.drill].view[0])*sc;
+const inv=e=>{const b=cv.getBoundingClientRect();let x=(e.clientX-b.left)/sc-.3;return{x:flip?15-x:x,y:(e.clientY-b.top)/sc+DRILLS[S.drill].view[0]}};
+/* 그리기 */
+const LN='#73827d';
+function court(){g.lineWidth=Math.max(1.3,sc*.07);g.strokeStyle=LN;g.setLineDash([]);const full=S.drill==='press';
+ g.strokeRect(X(flip?15:0),Y(0),15*sc,(full?28:14)*sc);
+ g.strokeRect(X(flip?9.95:5.05),Y(0),4.9*sc,5.8*sc);
+ g.beginPath();g.arc(X(7.5),Y(5.8),1.8*sc,0,Math.PI);g.stroke();
+ g.beginPath();g.moveTo(X(flip?14.1:.9),Y(0));g.lineTo(X(flip?14.1:.9),Y(2.99));g.arc(X(7.5),Y(RIM.y),6.75*sc,Math.PI-.2117,.2117,true);g.lineTo(X(flip?.9:14.1),Y(0));g.stroke();
+ if(full){g.beginPath();g.moveTo(X(0),Y(14));g.lineTo(X(15),Y(14));g.stroke();g.beginPath();g.arc(X(7.5),Y(14),1.8*sc,0,7);g.stroke()}
+ g.strokeStyle='#1d2624';g.beginPath();g.moveTo(X(6.6),Y(1.2));g.lineTo(X(8.4),Y(1.2));g.stroke();g.strokeStyle='#b8321f';g.lineWidth=sc*.11;g.beginPath();g.arc(X(RIM.x),Y(RIM.y),.3*sc,0,7);g.stroke()}
+function arrow(a,b,c,dash){const x1=X(a.x),y1=Y(a.y),x2=X(b.x),y2=Y(b.y),t=Math.atan2(y2-y1,x2-x1),L=Math.hypot(x2-x1,y2-y1);if(L<sc*.8)return;g.strokeStyle=g.fillStyle=c;g.lineWidth=sc*.12;g.setLineDash(dash?[sc*.3,sc*.22]:[]);g.beginPath();g.moveTo(x1+Math.cos(t)*sc*.65,y1+Math.sin(t)*sc*.65);g.lineTo(x2-Math.cos(t)*sc*.3,y2-Math.sin(t)*sc*.3);g.stroke();g.setLineDash([]);g.beginPath();for(const k of[0,2.5,-2.5])g.lineTo(x2+Math.cos(t+k)*sc*(k?.42:.05),y2+Math.sin(t+k)*sc*(k?.42:.05));g.fill()}
+function draw(now){const w=cv.clientWidth,h=cv.clientHeight;g.clearRect(0,0,w,h);court();const s=sim,hd=s.ball.h,G=S.guide||demo,pulse=still?.5:(Math.sin(now/180)+1)/2;
+ if(G&&!s.result){
+  if(hd&&!s.def)for(const p of s.ours)if(p!==hd){const l=s.lane(hd,p).g;g.strokeStyle=['#b8321f88','#a85b00aa','#14795a99'][l];g.lineWidth=sc*(l==2?.1:.07);g.setLineDash(l==2?[]:l?[sc*.35,sc*.2]:[sc*.1,sc*.22]);g.beginPath();g.moveTo(X(hd.x),Y(hd.y));g.lineTo(X(p.x),Y(p.y));g.stroke()}g.setLineDash([]);
+  if(s.id==='tri'&&s.triangle()){g.fillStyle='#1f4fa81c';g.beginPath();[2,3,4].forEach(i=>g.lineTo(X(s.ours[i].x),Y(s.ours[i].y)));g.fill()}
+  if(hint&&hint.x!=null&&!drag){const p=s.ours[hint.id];arrow(p,hint,'#1f4fa8',true);g.strokeStyle='#1f4fa8';g.lineWidth=sc*.1;g.beginPath();g.arc(X(hint.x),Y(hint.y),sc*(.7+pulse*.25),0,7);g.stroke()}}
+ for(const p of s.ours){const tx={x:p.tx,y:p.ty};if(!s.def&&D(p,tx)>.7&&!s.result)arrow(p,tx,'#1f4fa877',false)}
+ if(drag&&drag.moved)arrow(s.ours[drag.i],drag,'#1f4fa8',false);
+ g.textAlign='center';g.textBaseline='middle';const R=sc*.58;
+ for(const o of s.opp){const x=X(o.x),y=Y(o.y),r=R*.62;g.strokeStyle='#fff';g.lineWidth=sc*.42;g.lineCap='round';for(const c of['#f8faf9','#b8321f']){g.strokeStyle=c;g.lineWidth=sc*(c=='#b8321f'?.2:.42);g.beginPath();g.moveTo(x-r,y-r);g.lineTo(x+r,y+r);g.moveTo(x+r,y-r);g.lineTo(x-r,y+r);g.stroke()}g.lineCap='butt'}
+ for(const p of s.ours){const x=X(p.x),y=Y(p.y);
+  if(G&&!s.def&&!s.result&&!(s.inbound&&p.i===0)&&s.shot(p).open){g.strokeStyle='#14795a';g.lineWidth=sc*.13;g.beginPath();g.arc(x,y,R+sc*.2,0,7);g.stroke()}
+  if(hint&&G&&!s.result&&(hint.to===p.i||hint.id===p.i||(hint.type==='shoot'&&hd===p))){g.fillStyle=`rgba(31,79,168,${.14+pulse*.2})`;g.beginPath();g.arc(x,y,R+sc*.5,0,7);g.fill()}
+  g.fillStyle='#1f4fa8';g.beginPath();g.arc(x,y,R,0,7);g.fill();g.fillStyle='#fff';g.font=`700 ${sc*.72}px system-ui`;g.fillText(p.i+1,x,y+sc*.03);
+  const n=(S.names[S.drill]||[])[p.i];if(n){const f=Math.max(11,sc*.5);g.font=`600 ${f}px system-ui,sans-serif`;const ny=y+R+f*.75;g.lineWidth=3;g.strokeStyle='#f8faf9';g.strokeText(n,x,ny);g.fillStyle='#1d2624';g.fillText(n,x,ny)}}
+ const b=s.ball,z=(b.z||0)*sc*1.1;g.fillStyle='#e07b1a';g.strokeStyle='#1d2624';g.lineWidth=1.2;g.beginPath();g.arc(X(b.x),Y(b.y)-z,sc*(.27+(b.z||0)*.1),0,7);g.fill();g.stroke()}
+/* 화면 글자 */
+function ui(){const d=DRILLS[S.drill];$('#goal').textContent=d.goal;$('#line').hidden=!sim.def;$('#pause').textContent=paused?'계속':'멈춤';$('#demo').textContent=demo?'시범 끄기':'시범';
+ document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.drill));
+ $('#steps').innerHTML=d.steps.map(t=>`<li>${t}</li>`).join('');const t=stat();$('#stat').textContent=t.n?`${t.n}번 중 ${t.ok}번 성공 · 연속 ${t.run} (최고 ${t.best})`:'아직 기록이 없어요';$('#dots').innerHTML=t.last.map(o=>`<i class="${o?'ok':''}"></i>`).join('');live()}
+let htxt='';
+function live(){const s=sim;hint=s.hint();[...$('#steps').children].forEach((l,i)=>l.classList.toggle('on',!!s.done[i]));
+ let t=s.result?'':paused?'멈췄어요. 이 상태에서 다음 움직임을 정할 수 있어요.':(S.guide||demo)?hint?.text||'':s.started?'':(s.def?'“13!”을 외치면 시작해요.':'첫 움직임을 하면 시작해요.');
+ if(t!==htxt)$('#hint').textContent=htxt=t;
+ const a=$('#act');a.textContent=s.def?(s.called?'압박 중':'13!'):'슛';a.disabled=!!s.result||(s.def?s.called:!(s.ball.h&&!s.inbound));
+ const l=$('#line');l.textContent=s.line==='up'?'뒷줄 내리기':'뒷줄 올리기';l.disabled=!s.called;l.className=S.guide&&s.def&&s.line==='up'&&s.needDrop()&&!s.result?'alert':''}
+function finish(){const r=sim.result,t=stat();if(!demo){t.n++;if(r.ok){t.ok++;t.run++;t.best=Math.max(t.best,t.run)}else t.run=0;t.last=[...t.last,r.ok?1:0].slice(-10);save()}
+ reps++;ui();const e=$('#result');e.className=r.ok?'':'bad';e.querySelector('b').textContent=r.title;e.querySelector('.w').textContent=r.why;e.querySelector('.v').textContent='이번 상대: '+r.variant;e.hidden=false}
+function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
+ if(!paused&&!sim.result){let k=dt*S.speed*(drag&&!sim.def?.35:drag?.55:1);while(k>0){const q=Math.min(k,1/60);sim.step(q);k-=q}
+  if(demo){demoNext-=dt*S.speed;if(demoNext<=0){sim.act(sim.hint());demoNext=.3}}live()}
+ draw(now);if(sim.result&&wasRes!==sim.result){wasRes=sim.result;finish()}raf=requestAnimationFrame(frame)}
+/* 조작 */
+cv.onpointerdown=e=>{if(sim.result||demo)return;const p=inv(e);let b=null,m=Math.max(1.15,24/sc);for(const q of sim.ours){const d=D(q,p);if(d<m){m=d;b=q}}
+ if(b){drag={i:b.i,x:p.x,y:p.y,sx:p.x,sy:p.y,moved:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}}
+ else if(D(p,RIM)<1.1)sim.shoot()};
+cv.onpointermove=e=>{if(!drag)return;const p=inv(e);drag.x=p.x;drag.y=p.y;if(Math.hypot(p.x-drag.sx,p.y-drag.sy)>.55)drag.moved=true;if(drag.moved&&!sim.def)sim.move(drag.i,p.x,p.y)};
+cv.onpointerup=e=>{if(!drag)return;const d=drag;drag=null;if(!d.moved){if(!sim.def)sim.pass(d.i);live();return}
+ if(sim.def){let o=sim.opp.find(o=>D(o,d)<1.3);if(o)sim.chase(d.i,o.i);else sim.move(d.i,d.x,d.y)}live()};
+cv.onpointercancel=()=>drag=null;
+const act=()=>{if(demo)return;sim.def?sim.call13():sim.shoot();live()},line=()=>{if(!demo&&sim.called){sim.setLine(sim.line==='up'?'down':'up');live()}},pause=()=>{if(sim.result)return;paused=!paused;ui()};
+$('#act').onclick=act;$('#line').onclick=line;$('#pause').onclick=pause;$('#demo').onclick=()=>{demo=!demo;start()};
+$('#nextb').onclick=()=>start();$('#same').onclick=()=>{if(demo)demo=false;start(sim.variant)};
+addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||/INPUT|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase();
+ if(k>='1'&&k<='5'&&!demo){sim.pass(k-1)}else if(k===' '){e.preventDefault();act()}else if(k==='l')line();else if(k==='p')pause();else if(k==='enter'&&sim.result){e.preventDefault();start()}});
+$('#tabs').innerHTML=Object.entries(DRILLS).map(([k,d])=>`<button data-d="${k}"><small>${d.kind}</small>${d.name}</button>`).join('');
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.drill=b.dataset.d;demo=false;save();start()};
+function bind(id,k,num){const e=$(id);if(e.type==='checkbox'){e.checked=S[k];e.onchange=()=>{S[k]=e.checked;save();live()}}else{e.value=S[k];e.onchange=()=>{S[k]=+e.value;save();if(k!=='speed')start()}}}
+bind('#guide','guide');bind('#level','level');bind('#speed','speed');bind('#side2','side');
+let resume=false;function open(d){resume=!paused;paused=true;d.showModal()}
+document.querySelectorAll('dialog').forEach(d=>{d.querySelector('.close').onclick=()=>d.close();d.onclose=()=>{if(resume)paused=false;ui()}});
+$('#help').onclick=()=>open($('#dhelp'));
+$('#set').onclick=()=>{const box=$('#names');box.innerHTML='';DRILLS[S.drill].roles.forEach((r,i)=>{const l=document.createElement('label'),n=document.createElement('input');l.textContent=`${i+1}번 ${r}`;n.type='text';n.maxLength=6;n.value=(S.names[S.drill]||[])[i]||'';n.oninput=()=>{(S.names[S.drill]??=[])[i]=n.value.trim();save()};l.append(n);box.append(l)});open($('#dset'))};
+new ResizeObserver(size).observe($('#stage'));document.fonts?.ready.then(size);
+start();raf=requestAnimationFrame(frame);
+</script></body></html>

@@ -1,0 +1,220 @@
+/* 농구 전술 시뮬레이터 엔진 (화면과 분리). 좌표: m, 골대가 위쪽(y=0이 엔드라인) */
+(function(root){
+const RIM={x:7.5,y:1.575}, R3=6.75;
+const D=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const toward=(a,b,d)=>{const L=D(a,b)||1;return{x:a.x+(b.x-a.x)/L*d,y:a.y+(b.y-a.y)/L*d}};
+const LEVEL=[{v:4.5,lag:.55,r:.34,think:.9,trap:1.1},{v:5.1,lag:.36,r:.42,think:.6,trap:1.5},{v:5.6,lag:.2,r:.5,think:.42,trap:1.9}];
+
+const DRILLS={
+ tri:{name:'삼각형',kind:'공격 1',view:[-1.5,12.6],limit:15,
+  goal:'베이스라인을 타고 들어가 삼각형을 만들고, 수비가 막지 않은 사람에게 패스해요.',
+  roles:['포인트가드','윙','코너','하이포스트','베이스라인'],
+  ours:[[8,8.7],[3,7],[13.8,1.9],[9.9,5.2],[1,1.5]],
+  steps:['5번이 베이스라인으로 뛰어 삼각형 만들기','삼각형 안으로 패스','빈 사람이 슛'],
+  variants:{corner:'수비가 코너를 막으러 나감',inside:'수비가 골밑을 지킴',rotate:'가운데 수비가 골밑을 도우러 옴'}},
+ give:{name:'패스 후 컷인',kind:'공격 2',view:[-1.5,12.6],limit:14,
+  goal:'패스하고 바로 골밑으로 뛰어들어 다시 받아요. 막히면 빈 동료를 찾아요.',
+  roles:['포인트가드','윙','코너','하이포스트','반대 코너'],
+  ours:[[8,8.7],[3,7],[13.8,1.9],[9.9,5.2],[1,1.5]],
+  steps:['1번이 2번에게 패스','1번이 바로 골밑으로 컷인','빈 사람에게 패스','슛'],
+  variants:{late:'1번 수비가 공만 보다 늦음',deny:'1번 수비가 패스 길을 막음',help:'하이포스트 수비가 골밑을 도우러 감'}},
+ press:{name:'13 압박',kind:'수비',view:[-1.2,24.6],limit:20,
+  goal:'“13!”을 외치면 앞줄 두 명이 공을 압박해요. 상대가 안쪽으로 들어오면 뒷줄을 내려요.',
+  roles:['앞줄 가드','두 번째 가드','뒷줄 왼쪽','뒷줄 가운데','뒷줄 오른쪽'],
+  ours:[[7,19.4],[7,15.1],[1.9,10.8],[7.2,10.8],[12.6,10.8]],
+  steps:['“13!” 외치기','앞줄 두 명이 공 압박','안쪽이 뚫리면 뒷줄 내리기','공 뺏기'],
+  variants:{panic:'당황해서 급하게 패스함',drive:'드리블로 돌파하려 함',inside:'압박을 눈치채고 안쪽으로 들어감'}},
+ blob:{name:'엔드라인',kind:'아웃 상황',view:[-1.8,12.3],limit:12,
+  goal:'5번이 4번의 수비에게 스크린을 걸고, 4번이 들어가며 받아요. 4번이 막히면 5번이 받아요.',
+  roles:['패스 넣는 사람','가까운 쪽','반대 코너','받는 사람','스크린'],
+  ours:[[5.05,-.6],[2.3,4.2],[14,2.5],[5.05,5],[9.95,1.6]],
+  steps:['5번이 4번 수비에게 스크린','4번이 골밑으로 컷','빈 사람에게 패스','슛'],
+  variants:{chase:'4번 수비가 스크린에 걸림',switchd:'수비가 서로 맡을 사람을 바꿈',both:'수비 두 명이 모두 4번에게 붙음'}}
+};
+
+class Sim{
+ constructor(id,o={}){
+  this.id=id;this.d=DRILLS[id];this.rng=o.rng||Math.random;this.L=LEVEL[o.level??0];this.level=o.level??0;
+  const vs=Object.keys(this.d.variants);this.variant=o.variant||vs[Math.floor(this.rng()*vs.length)];
+  this.def=id==='press';
+  this.ours=this.d.ours.map((p,i)=>this.mk(i,p,5.6,0));
+  this.t=0;this.started=false;this.done=this.d.steps.map(()=>false);this.result=null;this.hist=[];this.log=[];this.msg='';
+  this.trap=0;this.next=.8;this.line='up';this.called=false;this.passes=0;this.inbound=id==='blob';this.hold=0;
+  const opp={press:[[7.5,22.6],[3,19.5],[12.2,19.5],[4.2,14.2],[11.2,12.6]],
+   tri:[[6.2,7],[9.4,6.9],[4,2.9],[7.4,3],[11.6,2.8]]}[id];
+  if(opp)this.opp=opp.map((p,i)=>this.mk(i,p,this.L.v,1));
+  else{this.opp=this.ours.map((m,i)=>this.mk(i,[m.x,m.y],this.L.v,1));this.mark=[0,1,2,3,4];
+   for(let i=0;i<5;i++){const g=this.manGoal(i,this.ours);this.opp[i].x=g.x;this.opp[i].y=g.y;}}
+  this.ball={h:this.def?this.opp[0]:this.ours[0],x:0,y:0,f:null};this.syncBall();
+ }
+ mk(i,p,v,team){return{i,team,x:p[0],y:p[1],vx:0,vy:0,tx:p[0],ty:p[1],max:v,chase:null,manual:-9,slow:1}}
+ syncBall(){const b=this.ball;if(b.h){b.x=b.h.x+.32;b.y=b.h.y+.22}}
+ get holder(){return this.ball.h}
+ bounds(p,x,y){const maxY=this.def?24:12.2;const out=this.inbound&&p.team===0&&p.i===0;
+  return{x:clamp(x,.3,14.7),y:out?-.6:clamp(y,.35,maxY)}}
+ /* ---- 명령 ---- */
+ begin(){if(!this.started&&!this.def)this.started=true}
+ move(i,x,y){if(this.result)return;const p=this.ours[i];if(this.inbound&&i===0){x=clamp(x,3.6,6.4);y=-.6}
+  const q=this.bounds(p,x,y);p.tx=q.x;p.ty=q.y;p.chase=null;p.manual=this.t;if(!this.def)this.begin();}
+ chase(i,oi){const p=this.ours[i];p.chase=oi==='ball'||this.opp[oi]===this.ball.h?'ball':oi;p.manual=this.t}
+ pass(i){if(this.result||this.def||!this.ball.h||this.ball.h.team!==0||this.ball.h.i===i)return false;
+  this.begin();const h=this.ball.h;this.throwTo(h,this.ours[i]);this.passes++;this.onPass(h.i,i);return true}
+ throwTo(a,b){this.ball={h:null,x:a.x,y:a.y,f:{from:a,to:b,sx:a.x,sy:a.y,t:0}}}
+ shoot(){if(this.result||this.def||!this.ball.h||this.ball.h.team!==0||this.inbound)return false;this.begin();this.startShot(this.ball.h);return true}
+ startShot(p){const s=this.shot(p);this.ball={h:null,x:p.x,y:p.y,f:{shot:true,from:p,sx:p.x,sy:p.y,t:0,s,make:this.rng()<s.p}}}
+ call13(){if(!this.def||this.called)return false;this.called=this.started=true;this.done[0]=true;return true}
+ setLine(v){this.line=v;this.lineAt=this.t;for(const p of this.ours.slice(2)){p.manual=-9;p.chase=null}
+  if(v==='down'&&this.needDrop()){this.done[2]=true;this.dropLag=this.t-(this.needAt??this.t)}}
+ needDrop(){if(!this.def||!this.called)return false;
+  return this.ball.y<12.6||this.opp.filter(o=>o.y<8.8).length>=2}
+ /* ---- 판단 ---- */
+ rivals(p){return p.team?this.ours:this.opp}
+ shot(p){const d=D(p,RIM);let n=9;for(const o of this.rivals(p)){let e=D(o,p);if(D(o,RIM)>d+.15)e+=.45;n=Math.min(n,e)}
+  const base=d<2.4?.82:d<5?.52:d<R3?.42:d<8?.38:d<9.5?.2:.05;const need=d<2.6?1.15:1.6;
+  const c=clamp((n-.4)/(need-.2),.12,1);return{d,n,open:n>=need&&d<8,p:base*c,three:d>=R3||((p.x<.95||p.x>14.05)&&p.y<3)}}
+ lane(a,b){let m=9;const L=D(a,b)||1,ux=(b.x-a.x)/L,uy=(b.y-a.y)/L;
+  for(const o of this.rivals(a)){const s=(o.x-a.x)*ux+(o.y-a.y)*uy;if(s<1.35||s>L+.1)continue;m=Math.min(m,Math.abs((o.x-a.x)*uy-(o.y-a.y)*ux))}
+  const r=a.team?.7:this.L.r;return{m,g:m>r+.45?2:m>r?1:0}}
+ onPass(a,b){const s=this.done;
+  if(this.id==='tri'){if(s[0]&&[2,3,4].includes(b))s[1]=true}
+  if(this.id==='give'){if(a===0&&b===1&&!s[0]){s[0]=true;this.gaveAt=this.t}else if(s[1])s[2]=true}
+  if(this.id==='blob'){if(s[0]&&s[1])s[2]=true}}
+ triangle(){const p=this.ours;return D(p[4],{x:10,y:1.5})<1.5}
+ track(){const s=this.done,p=this.ours;
+  if(this.id==='tri'){if(this.triangle())s[0]=true}
+  if(this.id==='give'){if(s[0]&&!s[1]&&D(p[0],RIM)<4.2){s[1]=true;this.cutLag=this.t-this.gaveAt}}
+  if(this.id==='blob'){const d4=this.screenDef??=this.opp[3];
+   if(!s[0]&&D(p[4],d4)<1.15&&Math.hypot(p[4].vx,p[4].vy)<2.2){s[0]=true;this.screenAt=this.t}
+   if(!s[1]&&D(p[3],RIM)<2.7)s[1]=s[0]||s[1]}
+  if(this.def){if(this.called&&!s[1]&&this.ours.slice(0,2).some(q=>D(q,this.ball)<1.7))s[1]=true;
+   if(this.needDrop()&&this.needAt==null)this.needAt=this.t}}
+ /* ---- 상대 수비 ---- */
+ past(){const k=Math.max(0,this.hist.length-1-Math.round(this.L.lag*60));return this.hist[k]||this.ours}
+ manGoal(i,ps){const m=ps[this.mark?this.mark[i]:i],b=this.ball?.h?.team===0?this.ball.h.i:0;const mi=this.mark?this.mark[i]:i;
+  if(this.id==='blob'&&this.inbound!==false&&mi===0)return{x:m.x-1.4,y:1.1};
+  if(mi===b)return toward(m,RIM,1);
+  const g=toward(m,RIM,Math.min(1.25,D(m,RIM)*.5));const bl=this.ball||ps[0];return toward(g,bl,.35)}
+ defend(){const ps=this.past(),o=this.opp,h=this.ball.h||this.ball.f?.to||this.ours[0],v=this.variant,go=(i,g)=>{o[i].tx=g.x;o[i].ty=g.y};
+  if(this.id==='tri'){const hi=h.team===0?h.i:0,k=(this.ball.x-7.5)/7.5,run=this.triangle();
+   const near=(i,d)=>toward(ps[i],RIM,d);
+   go(0,hi===1?near(1,1):hi===0?{x:ps[0].x-1.5,y:7.2}:{x:5.8+k,y:6});
+   go(1,hi===0?near(0,1):hi===3&&v!=='rotate'?near(3,.95):hi===3?{x:9.2,y:7}:{x:9.2+k*.7,y:v==='rotate'?7:6.4});
+   go(2,hi===4&&!run?near(4,1):run?{x:5.6,y:2.6}:{x:3.2+k,y:2.6});
+   const hot=hi===4&&this.hold>.45;
+   go(3,run&&(v==='rotate'||hot)?near(4,.75):{x:7.4+k*.5,y:2.7});
+   if(!run)go(4,hi===2?near(2,1):{x:11.6+k*.5,y:2.8});
+   else if(v==='inside')go(4,hi===2&&this.hold>.9?near(2,1):{x:ps[4].x+.5,y:ps[4].y+.75});
+   else if(v==='corner')go(4,hi===2?{x:ps[2].x-.75,y:ps[2].y+.75}:{x:ps[2].x-1.1,y:ps[2].y+.4});
+   else go(4,hi===2?{x:ps[2].x-1,y:ps[2].y-.1}:{x:ps[2].x-1.4,y:ps[2].y+.2});
+   return}
+  for(let i=0;i<5;i++)go(i,this.manGoal(i,ps));
+  if(this.id==='give'&&this.done[0]){const c=this.ours[0],near=D(c,RIM)<5.2;
+   if(v==='late'){if(this.t-this.gaveAt<[1.8,1.6,1.5][this.level])go(0,{x:7.1,y:7.9});}
+   if(v==='deny')go(0,h.i===0?toward(c,RIM,.8):toward(c,this.ball,.85));
+   if(v==='late')go(3,{x:ps[3].x-.2,y:ps[3].y-.95});
+   if(v==='deny'){go(3,toward(ps[3],RIM,h.i===3&&this.hold>.6?1:2.5));}
+   if(v==='help'&&near&&!(h.i===3&&this.hold>.6)){go(3,toward(c,RIM,.75))}}
+  if(this.id==='blob'){const p=this.ours;
+   if(this.done[0]){
+    if(v==='chase'){o[3].slow=this.t-this.screenAt<1.3?.18:1;go(4,{x:ps[4].x+.5,y:ps[4].y+.95})}
+    if(v==='switchd'){if(this.t-this.screenAt>.1)this.mark=[0,1,2,4,3];go(4,toward(p[3],RIM,.75));
+     o[3].slow=this.t-this.screenAt<[3.2,2.9,2.7][this.level]?.15:1}
+    if(v==='both'){go(4,toward(p[3],RIM,.75));go(3,toward(p[3],h.i===4?RIM:this.ball,.8));}
+    if(h.i===4&&!this.inbound&&v==='both'&&this.hold>.9)go(3,toward(ps[4],RIM,.9));
+   }else go(4,{x:ps[4].x+.2,y:ps[4].y+1})}}
+ /* ---- 상대 공격(13 압박) ---- */
+ attack(dt){const o=this.opp,h=this.ball.h,v=this.variant,by=this.ball.y;
+  const deep=by<14.5;let S=deep?[null,[2.2,7],[12.8,7],[5,3.4],[10,4.8]]:[null,[2.8,17.6],[12.4,17.6],[4.4,14],[11,12.2]];
+  if(v==='inside'&&this.t>1.6&&!deep)S=[null,[2.8,16.4],[12.2,14.5],[5.2,8],[10,7.4]];
+  const free=S.filter(Boolean);let k=0;
+  for(const a of o){if(a===h)continue;const s=S[a.i]||[7.5,deep?9.5:19.5];a.tx=s[0]+Math.sin(this.t*1.3+a.i*2)*.5;a.ty=s[1]+Math.cos(this.t+a.i)*.4}
+  if(!h||h.team!==1)return;
+  const ds=this.ours.map(p=>D(p,h)).sort((a,b)=>a-b);
+  const go=toward(h,RIM,3);let gx=go.x,gy=go.y;
+  for(const p of this.ours){const d=D(p,h);if(d<3.2){const w=(3.2-d)*1.1;gx+=(h.x-p.x)/d*w*(v==='drive'?.7:1.1);gy+=(h.y-p.y)/d*w*(v==='drive'?.25:.7)}}
+  h.tx=clamp(gx,.8,14.2);h.ty=clamp(gy,1.5,23);h.slow=ds[1]<1.5?.25:ds[0]<1.2?.6:.82;
+  if(ds[1]<1.45)this.trap+=dt;else this.trap=Math.max(0,this.trap-dt*2);
+  if(this.trap>this.L.trap)return this.end(true,'더블팀 성공! 공을 뺏었어요','앞줄 두 명이 함께 붙어서 상대가 패스할 곳을 잃었어요.');
+  this.next-=dt;if(this.next>0)return;this.next=this.L.think*(.7+this.rng()*.6);
+  const s=this.shot(h);if(s.d<7&&(s.open||s.d<2)){return this.startShot(h)}
+  if(this.t>this.d.limit-2.5&&s.d<8)return this.startShot(h);
+  const press=ds[0]<1.9,dbl=ds[1]<2.4;
+  if(press||this.rng()<(v==='drive'?.08:.2)){let best=null,bs=-9;const noise=(dbl?1.9:press?.7:.15)*(v==='panic'?1.7:v==='inside'?.6:1)*(1.25-this.level*.35);
+   for(const a of o){if(a===h||D(a,h)<2||D(a,h)>11)continue;const l=this.lane(h,a);const sc=Math.min(l.m,2.2)+(h.y-a.y)*.07-Math.max(0,D(a,h)-5)*.18+(this.rng()-.5)*2*noise;if(sc>bs){bs=sc;best=a}}
+   if(best&&(bs>.9||dbl))this.throwTo(h,best)}}
+ autoDefend(){const p=this.ours,b=this.ball,h=b.h;
+  for(const q of p){if(q.chase!=null){const c=q.chase==='ball'?{x:b.x,y:b.y}:this.opp[q.chase];
+    const g=toward(c,RIM,q.chase==='ball'&&q.i===0?.35:.7);q.tx=g.x+(q.i===1?.45:0);q.ty=g.y;if(q.i<2||this.t-q.manual<5)continue;q.chase=null}
+   if(q.i<2||this.t-q.manual<2.2)continue;const X=[0,0,2.6,7.3,12.2][q.i]+(b.x-7.5)*.22;
+   if(this.line==='up'){q.tx=X;q.ty=10.8}else{q.tx=X*.8+1.5;q.ty=4.4}}
+  const back=p.slice(2).filter(q=>this.t-q.manual>=2.2&&q.chase==null);
+  if(this.line==='down'){const A=this.opp.filter(a=>a.y<10.5).sort((a,c)=>D(a,RIM)-D(c,RIM));if(h&&h.team===1&&h.y<10.5){A.splice(A.indexOf(h),1);A.unshift(h)}
+   const left=[...back];for(const a of A){if(!left.length)break;left.sort((m,n)=>D(m,a)-D(n,a));const q=left.shift();const g=toward(a,RIM,a===h?.8:1.2);q.tx=g.x;q.ty=g.y}}
+  else if(h&&h.team===1&&h.y<15&&h.y>8&&back.length){back.sort((m,n)=>D(m,h)-D(n,h));const g=toward(h,RIM,.9);if(D(back[0],h)<4){back[0].tx=g.x;back[0].ty=g.y}}}
+ /* ---- 진행 ---- */
+ step(dt){if(this.result)return;
+  if(this.started)this.t+=dt;else{if(!this.def)return;return}
+  this.hist.push(this.ours.map(p=>({x:p.x,y:p.y})));if(this.hist.length>90)this.hist.shift();
+  if(this.ball.h)this.hold+=dt;else this.hold=0;
+  for(const a of this.opp)a.slow=1;
+  if(this.def){this.attack(dt);if(this.result)return;this.autoDefend()}else this.defend();
+  const all=[...this.ours,...this.opp];
+  for(const p of all){const d=Math.hypot(p.tx-p.x,p.ty-p.y);let v=p.max*p.slow*(this.ball.h===p&&p.team===0?.88:1);v=Math.min(v,d*6);
+   const wx=d>.02?(p.tx-p.x)/d*v:0,wy=d>.02?(p.ty-p.y)/d*v:0,ax=wx-p.vx,ay=wy-p.vy,A=Math.hypot(ax,ay),m=18*dt;const k=A>m?m/A:1;p.vx+=ax*k;p.vy+=ay*k;p.x+=p.vx*dt;p.y+=p.vy*dt}
+  for(let i=0;i<10;i++)for(let j=i+1;j<10;j++){const a=all[i],b=all[j],d=D(a,b)||.01,min=.72;if(d<min){const va=Math.hypot(a.vx,a.vy),vb=Math.hypot(b.vx,b.vy),w=va<.5&&vb>.5?0:vb<.5&&va>.5?1:.5,u=(min-d)/d;
+    const dx=(b.x-a.x)*u,dy=(b.y-a.y)*u;a.x-=dx*w;a.y-=dy*w;b.x+=dx*(1-w);b.y+=dy*(1-w)}}
+  for(const p of all){if(this.inbound&&p.team===0&&p.i===0)continue;p.x=clamp(p.x,.3,14.7);p.y=clamp(p.y,p.team===0&&p.i===0&&this.id==='blob'&&p.y<.35?p.y:.35,24)}
+  this.flight(dt);this.syncBall();if(this.result)return;this.track();
+  if(this.inbound&&this.t>5)return this.end(false,'5초 바이얼레이션','엔드라인 패스는 5초 안에 넣어야 해요. 스크린을 조금 더 빨리 걸어 보세요.');
+  if(this.def&&this.t>8&&this.ball.y>14)return this.end(true,'8초 바이얼레이션 유도!','상대가 8초 안에 하프라인을 넘지 못했어요.');
+  if(this.t>this.d.limit)this.def?this.end(true,'시간을 다 썼어요. 수비 성공!','끝까지 쉬운 슛을 주지 않았어요.'):this.end(false,'시간 초과','빈 사람이 보이면 바로 패스하거나 슛해 보세요.')}
+ flight(dt){const b=this.ball,f=b.f;if(!f)return;f.t+=dt;
+  if(f.shot){const T=.75,k=Math.min(1,f.t/T);b.x=f.sx+(RIM.x-f.sx)*k;b.y=f.sy+(RIM.y-f.sy)*k;b.z=Math.sin(k*Math.PI);if(k>=1)this.endShot(f);return}
+  const to=f.to,d=D(b,to),st=11.5*dt;if(d<=st+.3){b.h=to;b.f=null;this.hold=0;if(this.inbound){this.inbound=false;const p=this.ours[0];p.tx=3.6;p.ty=1.4}return}
+  b.x+=(to.x-b.x)/d*st;b.y+=(to.y-b.y)/d*st;
+  if(Math.hypot(b.x-f.sx,b.y-f.sy)<1.35)return;
+  const r=f.from.team?.7:this.L.r;for(const o of this.rivals(f.from))if(D(o,b)<r){
+   if(f.from.team){this.stealer=o;return this.end(true,'패스 차단! 공을 뺏었어요',this.called?'압박에 급해진 상대의 패스를 끊었어요.':'')}
+   return this.end(false,'패스가 끊겼어요','패스 길 위에 수비가 있었어요. 수비가 비운 쪽을 먼저 확인해 보세요.')}}
+ endShot(f){const s=f.s,need=this.id==='tri'?[0,1]:[0,1];const ok=need.every(i=>this.done[i]);this.scored=f.make;
+  if(this.def){if(s.open){const late=!this.done[2]&&this.needAt!=null;return this.end(false,'상대에게 쉬운 슛을 줬어요',late?'상대가 안쪽으로 들어왔을 때 뒷줄을 내리지 않았어요.':'공을 가진 선수에게 한 명은 꼭 붙어 있어야 해요.')}
+   return this.end(true,'어려운 슛으로 막아냈어요','슛하는 선수 앞에 수비가 있었어요.')}
+  const res=f.make?'골!':'슛은 빗나갔지만 ';
+  if(!s.open){return this.end(false,f.make?'들어갔지만 막힌 슛이었어요':'수비가 앞에 있는 슛이었어요',s.d>=8?'골대에서 너무 멀었어요. 더 가까운 빈 동료를 찾아보세요.':'수비가 이 선수를 막았다면 다른 쪽이 비어 있어요.')}
+  this.done[this.done.length-1]=true;
+  if(!ok)return this.end(false,res+(f.make?' 하지만 ':'')+'전술 순서가 빠졌어요','빈 슛 기회는 좋았어요. 이번에는 순서대로 만들어 보세요.');
+  const who=f.from.i,w={tri:['','','코너','하이포스트','골밑'][who]||'바깥',give:who===0?'컷인한 1번':(who+1)+'번',blob:who===3?'컷한 4번':who===4?'스크린을 건 5번':(who+1)+'번'}[this.id];
+  this.end(true,f.make?'골! 전술 성공':'전술 성공! 슛만 빗나갔어요',w+(this.id==='tri'?' 쪽이':'이')+' 빈 것을 잘 찾았어요.')}
+ end(ok,title,why){if(ok&&this.def)this.done[3]=true;this.result={ok,title,why,variant:this.d.variants[this.variant],scored:!!this.scored}}
+ /* ---- 안내(따라하기·시범 공용) ---- */
+ best(ids){const h=this.ball.h;let b=null,bs=-1;for(const i of ids){const p=this.ours[i];if(p===h)continue;const l=this.lane(h,p),s=this.shot(p);if(!l.g)continue;const v=(s.open?2:0)+Math.min(s.n,3)*.4+s.p+l.g*.25;if(v>bs){bs=v;b={i,s,l}}}return b}
+ hint(){if(this.result)return null;const s=this.done,p=this.ours,h=this.ball.h,W=t=>({type:'wait',text:t});
+  if(this.def){
+   if(!this.called)return{type:'call',text:'“13!” 버튼을 눌러 압박을 시작하세요.'};
+   if(this.needDrop()&&this.line==='up')return{type:'line',text:'상대가 안쪽으로 들어왔어요. 뒷줄을 내리세요!'};
+   const f=[0,1].find(i=>p[i].chase!=='ball');if(f!=null)return{type:'chase',id:f,x:this.ball.x,y:this.ball.y,text:`${f+1}번을 공 가진 상대에게 끌어다 붙이세요.`};
+   return W('좋아요. 앞줄이 공을 따라가요. 뒷줄을 내릴 때를 보세요.')}
+  if(!h)return W(this.ball.f?.shot?'슛!':'패스 중…');
+  const sh=this.inbound?{open:false}:this.shot(h);
+  if(this.id==='tri'){
+   if(!s[0])return{type:'move',id:4,x:10,y:1.5,text:'5번을 베이스라인 따라 반대쪽 골밑으로 끌어 보내세요.'};
+   if([2,3,4].includes(h.i)){if(sh.open)return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};if(this.hold<.35)return W('수비가 누구를 막는지 보세요.');
+    const b=this.best([2,3,4]);return b?{type:'pass',to:b.i,text:`수비가 ${h.i+1}번을 막아요. ${b.i+1}번에게 패스!`}:W('수비가 움직일 때까지 기다리세요.')}
+   const c=[3,4,2].find(i=>this.lane(h,p[i]).g===2);return c!=null?{type:'pass',to:c,text:`삼각형 완성! ${c+1}번을 눌러 패스하세요.`}:W('패스 길이 열리기를 기다리세요.')}
+  if(this.id==='give'){
+   if(!s[0])return{type:'pass',to:1,text:'2번을 눌러 패스하세요.'};
+   if(!s[1])return{type:'move',id:0,x:6.4,y:2.9,text:'패스했으면 바로! 1번을 골밑으로 끌어 보내세요.'};
+   if(sh.open&&(h.i!==1||this.hold>2.5))return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};
+   const b=this.best([0,3,2,4]);return b&&b.s.open?{type:'pass',to:b.i,text:b.i?`1번이 막혔어요. 빈 ${b.i+1}번에게 패스!`:'1번이 비었어요. 다시 패스!'}:W('누가 비는지 보세요.')}
+  if(!this.inbound){if(sh.open)return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};const b=this.best([3,4,1,2]);if(b&&b.s.open&&this.hold>.3)return{type:'pass',to:b.i,text:`빈 ${b.i+1}번에게 패스!`};if(h.i===3&&D(p[4],{x:8.9,y:2.6})>.8)return{type:'move',id:4,x:8.9,y:2.6,text:'4번이 막혔어요. 5번을 빈 골밑으로 보내세요.'};return W('누가 비는지 보세요.')}
+  if(!s[0]){const g=toward(this.opp[3],RIM,.8);return{type:'move',id:4,x:g.x,y:g.y,text:'5번을 4번 수비 바로 옆에 붙여 스크린을 거세요.'}}
+  if(!s[1])return{type:'move',id:3,x:5.4,y:2.1,text:'지금! 4번을 골밑으로 끌어 보내세요.'};
+  const a=this.shot(p[3]),l=this.lane(h,p[3]);if(a.open&&l.g===2&&l.m>1)return{type:'pass',to:3,text:'4번이 비었어요. 패스!'};
+  if(D(p[3],{x:5.4,y:2.1})>1)return W('4번이 비었는지 보세요.');
+  const c=this.shot(p[4]);if(D(p[4],{x:8.7,y:2.4})>.8&&!(c.open&&c.n>1.45&&this.lane(h,p[4]).g))return{type:'move',id:4,x:8.7,y:2.4,text:'4번이 막혔어요. 5번이 골밑으로 돌아 들어가요!'};
+  return this.lane(h,p[4]).g?{type:'pass',to:4,text:'스크린을 건 5번에게 패스!'}:W('패스 길이 열리기를 기다리세요.')}
+ act(h){if(!h)return;if(h.type==='move')this.move(h.id,h.x,h.y);if(h.type==='pass')this.pass(h.to);if(h.type==='shoot')this.shoot();if(h.type==='call')this.call13();if(h.type==='line')this.setLine('down');if(h.type==='chase')this.chase(h.id,'ball')}
+}
+const api={Sim,DRILLS,RIM,D};if(typeof module!=='undefined')module.exports=api;else root.Hoops=api;
+})(this);
