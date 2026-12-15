@@ -8,11 +8,14 @@ const LEVEL=[{v:4.5,lag:.55,r:.34,think:.9,trap:1.1},{v:5.1,lag:.36,r:.42,think:
 
 const DRILLS={
  tri:{name:'삼각형',kind:'공격 1',view:[-1.5,12.6],limit:15,
-  goal:'가드가 지시하면 5번이 베이스라인으로 들어가요. 그다음은 스스로 판단해요. 틀리면 바로 멈추고 다시 해요.',quiz:true,call:true,
+  goal:'가드가 부르면 5번이 들어가요. 3번이 가까이 있으면 3번에게 주고 1번이 3번 뒤로 돌아요. 그다음은 수비를 보고 판단해요. 틀리면 바로 멈추고 다시 해요.',quiz:true,call:true,
   roles:['포인트가드','윙','코너','하이포스트','베이스라인'],
   ours:[[8,8.7],[3,7],[13.8,1.9],[9.9,5.2],[1,1.5]],
   steps:['5번이 베이스라인으로 뛰어 삼각형 만들기','삼각형 안으로 패스','빈 사람이 슛'],
-  variants:{corner:'수비가 코너를 막으러 나감',inside:'수비가 골밑을 지킴',rotate:'가운데 수비가 골밑을 도우러 옴'}},
+  variants:{corner:'수비가 코너를 막으러 나감',inside:'수비가 골밑을 지킴',rotate:'가운데 수비가 골밑을 도우러 옴'},
+  oursB:[[8,8.7],[3,7],[12.1,6.3],[10,3],[1,1.5]],
+  stepsB:['1번이 가까운 3번에게 패스','1번이 3번 뒤로 돌아 삼각형 만들기','수비를 보고 빈 사람에게 패스','슛'],
+  variantsB:{follow:'수비가 1번을 많이 따라감',lost:'수비가 1번을 놓침'}},
  give:{name:'패스 후 컷인',kind:'공격 2',view:[-1.5,12.6],limit:14,
   goal:'2번에게 패스하고 바로 골밑으로 들어가 다시 받아요. 그다음은 수비 위치를 보고 슛, 밖으로 빼기, 다른 선수의 컷인 중에서 골라요. 틀리면 바로 멈추고 다시 해요.',quiz:true,
   roles:['포인트가드','윙','코너','하이포스트','반대 코너'],
@@ -26,29 +29,30 @@ const DRILLS={
   steps:['“13!” 외치기','앞줄 두 명이 공 압박','안쪽이 뚫리면 뒷줄 내리기','공 뺏기'],
   variants:{panic:'당황해서 급하게 패스함',drive:'드리블로 돌파하려 함',inside:'압박을 눈치채고 안쪽으로 들어감'}},
  blob:{name:'엔드라인',kind:'아웃 상황',view:[-1.8,12.3],limit:12,
-  goal:'5번이 4번의 수비에게 스크린을 걸고, 4번이 들어가며 받아요. 4번이 막히면 5번이 받아요.',
+  goal:'5번이 4번의 수비에게 스크린을 걸면, 4번은 5번 뒤로 돌아 골밑으로 들어가 받아요. 4번이 막히면 5번이 받아요.',
   roles:['패스 넣는 사람','가까운 쪽','반대 코너','받는 사람','스크린'],
   ours:[[5.05,-.6],[2.3,4.2],[14,2.5],[5.05,5],[9.95,1.6]],
-  steps:['5번이 4번 수비에게 스크린','4번이 골밑으로 컷','빈 사람에게 패스','슛'],
+  steps:['5번이 4번 수비에게 스크린','4번이 5번 뒤로 돌아 골밑으로','빈 사람에게 패스','슛'],
   variants:{chase:'4번 수비가 스크린에 걸림',switchd:'수비가 서로 맡을 사람을 바꿈',both:'수비 두 명이 모두 4번에게 붙음'}}
 };
 
 class Sim{
  constructor(id,o={}){
   this.id=id;this.d=DRILLS[id];this.rng=o.rng||Math.random;this.L=LEVEL[o.level??0];this.level=o.level??0;
-  const vs=Object.keys(this.d.variants);this.variant=o.variant||vs[Math.floor(this.rng()*vs.length)];
+  this.mode=this.d.variantsB?(o.variant?(o.variant in this.d.variantsB?'b':'a'):o.mode==='a'||o.mode==='b'?o.mode:this.rng()<.5?'a':'b'):'a';const B=this.B=this.mode==='b';
+  this.steps=B?this.d.stepsB:this.d.steps;this.vars=B?this.d.variantsB:this.d.variants;this.triIds=B?[0,2,3]:[2,3,4];this.curvy=id==='blob'||B;const vs=Object.keys(this.vars);this.variant=o.variant||vs[Math.floor(this.rng()*vs.length)];
   this.def=id==='press';
-  this.ours=this.d.ours.map((p,i)=>this.mk(i,p,5.6,0));
-  this.t=0;this.started=false;this.done=this.d.steps.map(()=>false);this.result=null;this.hist=[];this.log=[];this.msg='';
-  this.quiz=!!this.d.quiz;this.who=id==='give'?(o.who??({kick:[1,2],cut:[3,4]}[this.variant]||[0])[this.rng()<.5?0:-1+({kick:2,cut:2}[this.variant]||1)]):null;this.callAt=this.d.call?.8+this.rng()*1.7:null;this.told=false;this.trap=0;this.next=.8;this.line='up';this.called=false;this.passes=0;this.inbound=id==='blob';this.hold=0;
+  this.ours=(B?this.d.oursB:this.d.ours).map((p,i)=>this.mk(i,p,5.6,0));
+  this.t=0;this.started=false;this.done=this.steps.map(()=>false);this.result=null;this.hist=[];this.log=[];this.msg='';
+  this.quiz=!!this.d.quiz;this.who=id==='give'?(o.who??({kick:[1,2],cut:[3,4]}[this.variant]||[0])[this.rng()<.5?0:-1+({kick:2,cut:2}[this.variant]||1)]):null;this.callAt=this.d.call&&!B?.8+this.rng()*1.7:null;this.told=false;this.trap=0;this.next=.8;this.line='up';this.called=false;this.passes=0;this.inbound=id==='blob';this.hold=0;
   const opp={press:[[7.5,22.6],[3,19.5],[12.2,19.5],[4.2,14.2],[11.2,12.6]],
-   tri:[[6.2,7],[9.4,6.9],[4,2.9],[7.4,3],[11.6,2.8]]}[id];
+   tri:[[6.2,7],[9.4,6.9],[4,2.9],[7.4,3],[11.6,2.8]]}[B?'man':id];
   if(opp)this.opp=opp.map((p,i)=>this.mk(i,p,this.L.v,1));
   else{this.opp=this.ours.map((m,i)=>this.mk(i,[m.x,m.y],this.L.v,1));this.mark=[0,1,2,3,4];
    for(let i=0;i<5;i++){const g=this.manGoal(i,this.ours);this.opp[i].x=g.x;this.opp[i].y=g.y;}}
   this.ball={h:this.def?this.opp[0]:this.ours[0],x:0,y:0,f:null};this.syncBall();
  }
- mk(i,p,v,team){return{i,team,x:p[0],y:p[1],vx:0,vy:0,tx:p[0],ty:p[1],max:v,chase:null,manual:-9,slow:1}}
+ mk(i,p,v,team){return{i,team,x:p[0],y:p[1],vx:0,vy:0,tx:p[0],ty:p[1],max:v,chase:null,path:[],manual:-9,slow:1}}
  syncBall(){const b=this.ball;if(b.h){b.x=b.h.x+.32;b.y=b.h.y+.22}}
  get holder(){return this.ball.h}
  bounds(p,x,y){const maxY=this.def?24:12.2;const out=this.inbound&&p.team===0&&p.i===0;
@@ -56,17 +60,27 @@ class Sim{
  /* ---- 명령 ---- */
  begin(){if(!this.started&&!this.def)this.started=true}
  move(i,x,y){if(this.result)return;const p=this.ours[i];if(this.inbound&&i===0){x=clamp(x,3.6,6.4);y=-.6}
-  const q=this.bounds(p,x,y);p.tx=q.x;p.ty=q.y;p.chase=null;p.manual=this.t;if(!this.def)this.begin();}
+  const q=this.bounds(p,x,y);p.tx=q.x;p.ty=q.y;p.path=[];p.chase=null;p.manual=this.t;if(!this.def)this.begin();}
+ /* 끈 길을 그대로 따라 뛴다 */
+ route(i,pts){if(!pts.length||this.result)return;this.move(i,pts[0].x,pts[0].y);const p=this.ours[i];p.path=pts.slice(1).map(q=>this.bounds(p,q.x,q.y))}
  chase(i,oi){const p=this.ours[i];p.chase=oi==='ball'||this.opp[oi]===this.ball.h?'ball':oi;p.manual=this.t}
  pass(i){if(this.result||this.def||!this.ball.h||this.ball.h.team!==0||this.ball.h.i===i)return false;
   this.begin();const h=this.ball.h;this.snap('pass',i);if(this.quiz){const w=this.wrongPass(i);if(w){this.end(false,...w);return true}}this.throwTo(h,this.ours[i]);this.passes++;this.onPass(h.i,i);return true}
  throwTo(a,b){this.ball={h:null,x:a.x,y:a.y,f:{from:a,to:b,sx:a.x,sy:a.y,t:0}}}
- shoot(){if(this.result||this.def||!this.ball.h||this.ball.h.team!==0||this.inbound)return false;this.begin();this.snap('shot',this.ball.h.i);if(this.quiz){const s=this.shot(this.ball.h);if(this.id==='give'&&!this.done[2]){this.end(false,'아직 슛할 때가 아니에요','2번에게 패스하고, 1번이 골밑으로 들어가 다시 받는 것이 먼저예요.');return true}
+ shoot(){if(this.result||this.def||!this.ball.h||this.ball.h.team!==0||this.inbound)return false;this.begin();this.snap('shot',this.ball.h.i);if(this.quiz){const s=this.shot(this.ball.h);if(this.B&&!this.done[2]){const f=this.done[1];this.end(false,f?'수비가 앞에 있는 슛이에요':'아직 슛할 때가 아니에요',f?'3번 앞에는 수비가 있어요. 수비가 1번을 따라가는지 보고 패스해야 해요.':'3번에게 주고 1번이 3번 뒤로 돌아가는 것이 먼저예요.');return true}
+   if(this.id==='give'&&!this.done[2]){this.end(false,'아직 슛할 때가 아니에요','2번에게 패스하고, 1번이 골밑으로 들어가 다시 받는 것이 먼저예요.');return true}
    if(!this.done[0]){this.end(false,'아직 슛할 때가 아니에요','가드의 지시에 맞춰 삼각형을 먼저 만들어야 해요.');return true}
    if(!s.open&&this.id==='give'){this.end(false,'수비가 앞에 있는 슛이에요',this.ball.h.i===0?(this.variant==='kick'?'다른 수비까지 1번에게 왔어요. 그 수비가 떠난 자리를 보세요.':'1번 앞을 수비가 막았어요. 골밑 쪽이 비어 있는 동료를 찾아보세요.'):'이 선수 앞에 수비가 있어요.');return true}
    if(!s.open){this.end(false,'수비가 앞에 있는 슛이에요',s.d>=8?'골대에서 너무 멀어요. 삼각형 안에서 빈 사람을 찾아보세요.':'수비가 이 선수를 막고 있어요. 그러면 다른 쪽이 비어요.');return true}}this.startShot(this.ball.h);return true}
  /* 공격 1: 잘못된 패스면 [제목, 이유] */
  wrongPass(i){const d=this.decide,n=i+1;
+  if(this.B){const s=this.done,no=d.lane[i]===0?['패스 길이 막혔어요',`${n}번에게 가는 길 위에 수비가 있어요.`]:null;
+   if(!s[0])return i===2?no:['3번이 가까이 있었어요','3번에게 주고 1번이 3번 뒤로 돌아가는 상황이에요.'];
+   if(!s[1])return['아직 일러요','1번이 3번 뒤로 돌아간 다음에 수비를 보고 골라야 해요.'];
+   if(d.open[d.h])return['지금은 슛할 때예요',`공을 가진 ${d.h+1}번이 비어 있었어요.`];
+   if(d.open[i]&&!no)return null;
+   if(d.h===2)return[i===0?'수비가 1번을 따라갔어요':i===3?'수비가 1번을 놓쳤어요':'삼각형 안에서 골라야 해요',this.variant==='follow'?'수비가 1번 쪽으로 몰려서 4번이 비어 있었어요.':'4번은 막혀 있고, 3번 뒤로 돈 1번이 비어 있었어요.'];
+   return no||['수비가 막고 있는 사람이에요',`${n}번 앞에 수비가 있어요.`]}
   if(this.id==='give'){const s=this.done;
    if(!s[0])return i===1?null:['2번에게 먼저 패스해요','이 전술은 1번이 2번에게 주면서 시작해요.'];
    if(!s[2]){if(d.h!==1)return null;if(i!==0)return['컷인하는 1번을 봐야 해요','2번은 골밑으로 들어가는 1번에게 다시 줘야 해요.'];
@@ -99,17 +113,23 @@ class Sim{
   for(const o of this.rivals(a)){const s=(o.x-a.x)*ux+(o.y-a.y)*uy;if(s<1.35||s>L+.1)continue;m=Math.min(m,Math.abs((o.x-a.x)*uy-(o.y-a.y)*ux))}
   const r=a.team?.7:this.L.r;return{m,g:m>r+.45?2:m>r?1:0}}
  onPass(a,b){const s=this.done;
+  if(this.B){if(a===0&&b===2&&!s[0]){s[0]=true;this.gaveAt=this.t}else if(s[1]&&a===2)s[2]=true;return}
   if(this.id==='tri'){if(s[0]&&[2,3,4].includes(b))s[1]=true}
   if(this.id==='give'){if(a===0&&b===1&&!s[0]){s[0]=true;this.gaveAt=this.t}}
   if(this.id==='blob'){if(s[0]&&s[1])s[2]=true}}
- triangle(){const p=this.ours;return D(p[4],{x:10,y:1.5})<1.5}
+ triangle(){const p=this.ours;if(this.B)return this.done[1];return D(p[4],{x:10,y:1.5})<1.5}
  cutSpot(){return this.who===3?{x:8.9,y:2}:{x:5,y:1.3}}
  /* 공격 1: 가드의 지시 */
- orders(){if(this.id==='give')return this.giveClock();const p=this.ours[4],B={x:10,y:1.5};
+ orders(){if(this.id==='give')return this.giveClock();if(this.B)return this.backClock();const p=this.ours[4],B={x:10,y:1.5};
   if(!this.told){if(p.x>2.9&&p.y<4.2)return this.end(false,'지시보다 먼저 들어갔어요','가드가 “들어가!”라고 한 다음에 5번이 움직여야 해요.',true);
    if(this.t>=this.callAt){this.told=true;this.toldAt=this.t}return}
   if(this.done[0])return;const w=this.t-this.toldAt,going=D({x:p.tx,y:p.ty},B)<2.4||(p.x>2.9&&p.y<4.2);
   if((w>[2.4,1.9,1.5][this.level]&&!going)||w>4.6)this.end(false,'지시를 따르지 않았어요',going?'5번이 골밑까지 들어가지 않아 삼각형이 만들어지지 않았어요.':'가드가 지시했는데 5번이 들어가지 않았어요.',true)}
+ /* 공격 1-나: 3번에게 주고 뒤로 돌기 */
+ backClock(){const s=this.done,c=this.ours[0],h=this.ball.h,late=[2.4,1.9,1.5][this.level],bad=(a,b)=>{if(h)this.snap('none',h.i);this.end(false,a,b)};
+  if(!s[0]){if(h&&this.t>4.5)bad('3번이 가까이 있었어요','가드가 5번을 부르지 않았고 3번이 가까이 있었어요. 3번에게 주면서 시작해요.');return}
+  if(!s[1]){const w=this.t-this.gaveAt;if((w>late&&c.x<9.2&&c.tx<9.5)||w>5)bad('1번이 돌아가지 않았어요','3번에게 준 다음 1번은 바로 3번 뒤로 돌아가야 삼각형이 만들어져요.');return}
+  if(h&&(h.i===2?this.t-this.behindAt:this.hold)>4.5)bad('판단이 늦었어요','수비가 1번을 따라가는지 보고 조금 더 빨리 골라 보세요.')}
  /* 공격 2: 바로 들어갔는지, 제때 골랐는지 */
  giveClock(){const s=this.done,c=this.ours[0],h=this.ball.h,late=[2.4,1.9,1.5][this.level];if(!s[0])return;
   if(h&&h.i===0&&s[1])s[2]=true;
@@ -118,11 +138,14 @@ class Sim{
   if(!s[2]&&h&&h.i===1&&this.t-this.gaveAt>5.2)return bad('다시 주는 패스가 늦었어요','1번이 들어가는 순간 바로 줘야 수비가 따라오지 못해요.');
   if(s[2]&&h&&this.hold>4.5)bad('판단이 늦었어요','수비 위치를 보고 조금 더 빨리 골라 보세요.')}
  track(){const s=this.done,p=this.ours;
-  if(this.id==='tri'&&this.told&&this.triangle()){s[0]=true;if(this.ball.h&&this.ball.h.i>=2)s[1]=true}
+  if(this.B&&s[0]&&!s[1]&&D(p[0],p[2])<3.2&&(p[0].x>p[2].x+.8||(p[0].y>p[2].y+.8&&p[0].x>p[2].x+.2))){s[1]=true;this.behindAt=this.t}
+  if(!this.B&&this.id==='tri'&&this.told&&this.triangle()){s[0]=true;if(this.ball.h&&this.ball.h.i>=2)s[1]=true}
   if(this.id==='give'){if(s[0]&&!s[1]&&D(p[0],RIM)<2.9){s[1]=true;this.cutLag=this.t-this.gaveAt}}
   if(this.id==='blob'){const d4=this.screenDef??=this.opp[3];
    if(!s[0]&&D(p[4],d4)<1.15&&Math.hypot(p[4].vx,p[4].vy)<2.2){s[0]=true;this.screenAt=this.t}
-   if(!s[1]&&D(p[3],RIM)<2.7)s[1]=s[0]||s[1]}
+   if(s[0]&&!this.behind&&Math.abs(p[3].x-p[4].x)<.9&&p[3].y>p[4].y+.3)this.behind=true;
+   if(this.inbound&&!s[1]&&D(p[3],RIM)<2.9){if(this.behind)s[1]=true;
+    else return this.end(false,s[0]?'4번이 앞으로 갔어요':'스크린이 먼저예요',s[0]?'4번은 5번 뒤로 돌아서 골밑으로 들어가야 수비가 스크린에 걸려요.':'5번이 4번 수비에게 스크린을 건 다음 4번이 움직여야 해요.',true)}}
   if(this.def){if(this.called&&!s[1]&&this.ours.slice(0,2).some(q=>D(q,this.ball)<1.7))s[1]=true;
    if(this.needDrop()&&this.needAt==null)this.needAt=this.t}}
  /* ---- 상대 수비 ---- */
@@ -132,6 +155,12 @@ class Sim{
   if(mi===b)return toward(m,RIM,1);
   const g=toward(m,RIM,Math.min(1.25,D(m,RIM)*.5));const bl=this.ball||ps[0];return toward(g,bl,.35)}
  defend(){const ps=this.past(),o=this.opp,h=this.ball.h||this.ball.f?.to||this.ours[0],v=this.variant,go=(i,g)=>{o[i].tx=g.x;o[i].ty=g.y};
+  if(this.B){const p=this.ours,c=p[0],H=this.hold,moving=this.done[0]&&c.x>9.4;
+   for(let i=0;i<5;i++)go(i,toward(p[i],RIM,i===0&&!this.done[0]?1:.82));
+   if(moving){for(const q of o)q.max=6.8;
+    if(v==='follow'){if(h!==p[3]||!this.ball.h||H<1.1)go(3,h===p[3]?{x:o[3].x,y:o[3].y}:{x:12.9,y:Math.min(3.6,c.y-.5)})}
+    else if(h!==c||!this.ball.h||H<1.1)go(0,{x:10.7,y:6.3})}
+   return}
   if(this.id==='tri'){const hi=h.team===0?h.i:0,k=(this.ball.x-7.5)/7.5,run=this.triangle();
    const near=(i,d)=>toward(ps[i],RIM,d);
    go(0,hi===1?near(1,1):hi===0?{x:ps[0].x-1.5,y:7.2}:{x:5.8+k,y:6});
@@ -159,12 +188,12 @@ class Sim{
     else if(this.t-this.cutAt<[2.4,2,1.7][this.level]){o[w].slow=.45;go(w,{x:m.x,y:m.y+1.2})}
     else go(w,toward(m,RIM,.8))}}
   if(this.id==='blob'){const p=this.ours;
-   if(this.done[0]){
-    if(v==='chase'){o[3].slow=this.t-this.screenAt<1.3?.18:1;go(4,{x:ps[4].x+.5,y:ps[4].y+.95})}
-    if(v==='switchd'){if(this.t-this.screenAt>.1)this.mark=[0,1,2,4,3];go(4,toward(p[3],RIM,.75));
-     o[3].slow=this.t-this.screenAt<[3.2,2.9,2.7][this.level]?.15:1}
-    if(v==='both'){go(4,toward(p[3],RIM,.75));go(3,toward(p[3],h.i===4?RIM:this.ball,.8));}
-    if(h.i===4&&!this.inbound&&v==='both'&&this.hold>.9)go(3,toward(ps[4],RIM,.9));
+   if(this.done[0]){const w=this.t-this.screenAt,stuck=w<[3.2,2.8,2.5][this.level],four=toward(p[3],RIM,.75),turn=this.behind;
+    /* 4번 수비는 스크린에 걸려 4번을 뒤에서 쫓는다 */
+    o[3].slow=stuck?.18:1;go(3,{x:p[3].x-.3,y:p[3].y+.5});
+    if(v==='chase')go(4,{x:ps[4].x-.3,y:ps[4].y-.95});
+    if(v!=='chase'){go(4,turn?four:{x:ps[4].x+1.5,y:ps[4].y-1});o[4].max=6.6;if(h.i===4&&!this.inbound&&this.hold>.9)go(3,toward(ps[4],RIM,.9))}
+    if(v==='switchd'&&turn&&!stuck)go(3,toward(ps[4],RIM,.9));
    }else go(4,{x:ps[4].x+.2,y:ps[4].y+1})}}
  /* ---- 상대 공격(13 압박) ---- */
  attack(dt){const o=this.opp,h=this.ball.h,v=this.variant,by=this.ball.y;
@@ -202,6 +231,7 @@ class Sim{
   if(this.ball.h)this.hold+=dt;else this.hold=0;
   for(const a of this.opp)a.slow=1;
   if(this.def){this.attack(dt);if(this.result)return;this.autoDefend()}else this.defend();
+  for(const p of this.ours)while(p.path.length&&Math.hypot(p.tx-p.x,p.ty-p.y)<.6){const q=p.path.shift();p.tx=q.x;p.ty=q.y}
   const all=[...this.ours,...this.opp];
   for(const p of all){const d=Math.hypot(p.tx-p.x,p.ty-p.y);let v=p.max*p.slow*(this.ball.h===p&&p.team===0?.88:1);v=Math.min(v,d*6);
    const wx=d>.02?(p.tx-p.x)/d*v:0,wy=d>.02?(p.ty-p.y)/d*v:0,ax=wx-p.vx,ay=wy-p.vy,A=Math.hypot(ax,ay),m=18*dt;const k=A>m?m/A:1;p.vx+=ax*k;p.vy+=ay*k;p.x+=p.vx*dt;p.y+=p.vy*dt}
@@ -221,17 +251,17 @@ class Sim{
   const r=f.from.team?.7:this.L.r;for(const o of this.rivals(f.from))if(D(o,b)<r){
    if(f.from.team){this.stealer=o;return this.end(true,'패스 차단! 공을 뺏었어요',this.called?'압박에 급해진 상대의 패스를 끊었어요.':'')}
    return this.end(false,'패스가 끊겼어요','패스 길 위에 수비가 있었어요. 수비가 비운 쪽을 먼저 확인해 보세요.')}}
- endShot(f){const s=f.s,need=this.id==='give'?[0,1,2]:[0,1];const ok=need.every(i=>this.done[i]);this.scored=f.make;
+ endShot(f){const s=f.s,need=this.id==='give'||this.B?[0,1,2]:[0,1];const ok=need.every(i=>this.done[i]);this.scored=f.make;
   if(this.def){if(s.open){const late=!this.done[2]&&this.needAt!=null;return this.end(false,'상대에게 쉬운 슛을 줬어요',late?'상대가 안쪽으로 들어왔을 때 뒷줄을 내리지 않았어요.':'공을 가진 선수에게 한 명은 꼭 붙어 있어야 해요.')}
    return this.end(true,'어려운 슛으로 막아냈어요','슛하는 선수 앞에 수비가 있었어요.')}
   const res=f.make?'골!':'슛은 빗나갔지만 ';
   if(!s.open){return this.end(false,f.make?'들어갔지만 막힌 슛이었어요':'수비가 앞에 있는 슛이었어요',s.d>=8?'골대에서 너무 멀었어요. 더 가까운 빈 동료를 찾아보세요.':'수비가 이 선수를 막았다면 다른 쪽이 비어 있어요.')}
   this.done[this.done.length-1]=true;
   if(!ok)return this.end(false,res+(f.make?' 하지만 ':'')+'전술 순서가 빠졌어요','빈 슛 기회는 좋았어요. 이번에는 순서대로 만들어 보세요.');
-  const who=f.from.i,w={tri:['','','코너','하이포스트','골밑'][who]||'바깥',give:who===0?'컷인한 1번':(who+1)+'번',blob:who===3?'컷한 4번':who===4?'스크린을 건 5번':(who+1)+'번'}[this.id];
-  this.end(true,f.make?'골! 전술 성공':'전술 성공! 슛만 빗나갔어요',w+(this.id==='tri'?' 쪽이':'이')+' 빈 것을 잘 찾았어요.')}
- end(ok,title,why,redo){if(ok&&this.def)this.done[3]=true;this.result={ok,title,why,variant:this.d.variants[this.variant],scored:!!this.scored,redo:!!redo||(this.quiz&&!ok),checks:this.quiz?this.grade(ok):null}}
- grade(ok){const s=this.done,d=this.decide;if(this.id==='give'){const n=this.who+1;return{list:this.d.steps.map((t,i)=>[t,i===3?ok:s[i]]),answer:s[2]?({shot:'정답: 1번이 비었으니 바로 슛',kick:`정답: 수비가 떠난 ${n}번에게 밖으로 빼기`,cut:`정답: 골밑 쪽이 빈 ${n}번이 컷인해서 받기`})[this.variant]:'',cut:!ok&&s[2]&&this.variant==='cut'?{id:this.who,...this.cutSpot()}:null}}const L=['','','3번 코너','4번 하이포스트','5번 골밑'];let a='';
+  const who=f.from.i,w={tri:this.B?(who===0?'3번 뒤로 돈 1번':(who+1)+'번'):['','','코너','하이포스트','골밑'][who]||'바깥',give:who===0?'컷인한 1번':(who+1)+'번',blob:who===3?'컷한 4번':who===4?'스크린을 건 5번':(who+1)+'번'}[this.id];
+  this.end(true,f.make?'골! 전술 성공':'전술 성공! 슛만 빗나갔어요',w+(this.id==='tri'&&!this.B?' 쪽이':'이')+' 빈 것을 잘 찾았어요.')}
+ end(ok,title,why,redo){if(ok&&this.def)this.done[3]=true;this.result={ok,title,why,variant:this.vars[this.variant],scored:!!this.scored,redo:!!redo||(this.quiz&&!ok),checks:this.quiz?this.grade(ok):null}}
+ grade(ok){const s=this.done,d=this.decide;if(this.id==='give'){const n=this.who+1;return{list:this.d.steps.map((t,i)=>[t,i===3?ok:s[i]]),answer:s[2]?({shot:'정답: 1번이 비었으니 바로 슛',kick:`정답: 수비가 떠난 ${n}번에게 밖으로 빼기`,cut:`정답: 골밑 쪽이 빈 ${n}번이 컷인해서 받기`})[this.variant]:'',cut:!ok&&s[2]&&this.variant==='cut'?{id:this.who,...this.cutSpot()}:null}}if(this.B)return{list:this.steps.map((t,i)=>[t,i===3?ok:s[i]]),answer:s[1]?(this.variant==='follow'?'정답: 수비가 1번을 많이 따라갔으니 4번에게 패스':'정답: 수비가 1번을 놓쳤으니 1번에게 패스'):''};const L=['','','3번 코너','4번 하이포스트','5번 골밑'];let a='';
   if(d&&d.tri){const o=[2,3,4].filter(i=>d.open[i]&&(i===d.h||d.lane[i]));if(o.length)a='그 순간 비어 있던 사람: '+o.map(i=>L[i]).join(', ')}
   return{list:[['가드의 지시에 맞춰 5번이 들어감',s[0]],['삼각형 안으로 공이 들어감',s[1]],['빈 사람을 찾아 슛',ok]],answer:a}}
  /* ---- 안내(따라하기·시범 공용) ---- */
@@ -244,6 +274,11 @@ class Sim{
    return W('좋아요. 앞줄이 공을 따라가요. 뒷줄을 내릴 때를 보세요.')}
   if(!h)return W(this.ball.f?.shot?'슛!':'패스 중…');
   const sh=this.inbound?{open:false}:this.shot(h);
+  if(this.B){
+   if(!s[0])return{type:'pass',to:2,text:'3번이 가까워요. 3번에게 패스해요.'};
+   const E={x:13.9,y:3.9};if(D(p[0],E)>.6&&h.i===2)return{type:'move',id:0,...E,via:s[1]||p[0].x>10?[]:[{x:11.6,y:7.8},{x:13.5,y:7}],text:'1번이 3번 뒤로 돌아가요.'};
+   if(sh.open)return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};
+   const b=this.best([0,3]);return b&&b.s.open&&h.i===2?{type:'pass',to:b.i,text:b.i?'수비가 1번을 따라갔어요. 4번에게 패스!':'수비가 1번을 놓쳤어요. 1번에게 패스!'}:W('수비가 1번을 따라가는지 봐요.')}
   if(this.id==='tri'){
    if(!this.told)return W('가드의 지시를 기다려요.');if(!s[0])return{type:'move',id:4,x:10,y:1.5,text:'지시가 나왔어요. 5번이 베이스라인으로 들어가요.'};
    if([2,3,4].includes(h.i)){if(sh.open)return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};if(this.hold<.35)return W('수비가 누구를 막는지 보세요.');
@@ -257,14 +292,15 @@ class Sim{
    if(sh.open)return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};
    if(this.variant==='cut'&&h.i===0){const c=this.cutSpot();if(D(p[w],c)>.6)return{type:'move',id:w,...c,text:`${n}번의 골밑 쪽이 비었어요. ${n}번이 컷인해요.`}}
    const b=this.best([1,2,3,4]);return b&&b.s.open?{type:'pass',to:b.i,text:`빈 ${b.i+1}번에게 패스!`}:W('누가 비는지 봐요.')}
-  if(!this.inbound){if(sh.open)return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};const b=this.best([3,4,1,2]);if(b&&b.s.open&&this.hold>.3)return{type:'pass',to:b.i,text:`빈 ${b.i+1}번에게 패스!`};if(h.i===3&&D(p[4],{x:8.9,y:2.6})>.8)return{type:'move',id:4,x:8.9,y:2.6,text:'4번이 막혔어요. 5번을 빈 골밑으로 보내세요.'};return W('누가 비는지 보세요.')}
-  if(!s[0]){const g=toward(this.opp[3],RIM,.8);return{type:'move',id:4,x:g.x,y:g.y,text:'5번을 4번 수비 바로 옆에 붙여 스크린을 거세요.'}}
-  if(!s[1])return{type:'move',id:3,x:5.4,y:2.1,text:'지금! 4번을 골밑으로 끌어 보내세요.'};
+  if(!this.inbound){if(sh.open)return{type:'shoot',text:`${h.i+1}번이 비었어요. 슛!`};const b=this.best([3,4,1,2]);if(b&&b.s.open&&this.hold>.3)return{type:'pass',to:b.i,text:`빈 ${b.i+1}번에게 패스!`};if(h.i===3&&D(p[4],{x:5.3,y:2.3})>.8)return{type:'move',id:4,x:5.3,y:2.3,text:'4번이 막혔어요. 5번을 빈 골밑으로 보내세요.'};return W('누가 비는지 보세요.')}
+  const IN={x:8.6,y:2.2},SL={x:5.3,y:2.3};
+  if(!s[0])return{type:'move',id:4,x:this.opp[3].x+.8,y:this.opp[3].y+.2,text:'5번을 4번 수비 바로 옆에 붙여 스크린을 거세요.'};
+  if(!s[1])return{type:'move',id:3,...IN,via:this.behind?[]:[{x:p[4].x-.1,y:p[4].y+1.35},{x:p[4].x+1.7,y:p[4].y+.5}],text:'지금! 4번을 5번 뒤로 돌려 골밑으로 끌어 보내세요.'};
   const a=this.shot(p[3]),l=this.lane(h,p[3]);if(a.open&&l.g===2&&l.m>1)return{type:'pass',to:3,text:'4번이 비었어요. 패스!'};
-  if(D(p[3],{x:5.4,y:2.1})>1)return W('4번이 비었는지 보세요.');
-  const c=this.shot(p[4]);if(D(p[4],{x:8.7,y:2.4})>.8&&!(c.open&&c.n>1.45&&this.lane(h,p[4]).g))return{type:'move',id:4,x:8.7,y:2.4,text:'4번이 막혔어요. 5번이 골밑으로 돌아 들어가요!'};
+  if(D(p[3],IN)>.8)return W('4번이 비었는지 보세요.');
+  const c=this.shot(p[4]);if(D(p[4],SL)>.8&&!(c.open&&c.n>1.45&&this.lane(h,p[4]).g))return{type:'move',id:4,...SL,text:'4번이 막혔어요. 5번이 공 쪽 골밑으로 들어가요!'};
   return this.lane(h,p[4]).g?{type:'pass',to:4,text:'스크린을 건 5번에게 패스!'}:W('패스 길이 열리기를 기다리세요.')}
- act(h){if(!h)return;if(h.type==='move')this.move(h.id,h.x,h.y);if(h.type==='pass')this.pass(h.to);if(h.type==='shoot')this.shoot();if(h.type==='call')this.call13();if(h.type==='line')this.setLine('down');if(h.type==='chase')this.chase(h.id,'ball')}
+ act(h){if(!h)return;if(h.type==='move'){if(h.via&&h.via.length){if(!this.ours[h.id].path.length)this.route(h.id,[...h.via,{x:h.x,y:h.y}])}else if(!this.ours[h.id].path.length)this.move(h.id,h.x,h.y)}if(h.type==='pass')this.pass(h.to);if(h.type==='shoot')this.shoot();if(h.type==='call')this.call13();if(h.type==='line')this.setLine('down');if(h.type==='chase')this.chase(h.id,'ball')}
 }
 const api={Sim,DRILLS,RIM,D};if(typeof module!=='undefined')module.exports=api;else root.Hoops=api;
 })(this);

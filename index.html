@@ -19,6 +19,7 @@ nav button{border:0;background:none;min-height:48px;padding:2px;border-bottom:3p
 nav small{display:block;font-size:12px}nav button[aria-pressed=true]{color:var(--blue);border-color:var(--blue);font-weight:700}
 main{flex:1;min-height:0;display:flex;flex-direction:column;padding:4px 12px 0;gap:6px}
 #hint{min-height:46px;display:flex;align-items:center;padding:0 4px;font-weight:600;line-height:1.35}
+#modes{display:flex;gap:6px}#modes button{flex:1;min-height:44px;border:1px solid var(--line);border-radius:8px;background:none;font-size:14px;padding:0 4px;color:var(--mute)}#modes button[aria-pressed=true]{background:var(--board);border-color:var(--blue);color:var(--blue);font-weight:700}
 #stage{flex:1;min-height:0;position:relative;display:flex;justify-content:center;align-items:flex-start}
 canvas{touch-action:none;border-radius:10px;background:var(--board);box-shadow:0 1px 3px #0002;display:block;user-select:none}
 #side{padding:0 4px}
@@ -42,8 +43,8 @@ dialog select,dialog input[type=text]{min-height:40px;border:1px solid var(--lin
 dialog p{font-size:14px;color:var(--mute);margin:8px 0}dialog ul{padding-left:20px;margin:6px 0 14px;font-size:15px}dialog li{margin:5px 0}
 dialog .close{width:100%;min-height:48px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:700;margin-top:10px}
 @media(min-width:900px){header,nav{max-width:1080px;width:100%;margin:0 auto}nav button{font-size:16px}
- main{max-width:1080px;width:100%;margin:0 auto;display:grid;grid-template-columns:1fr 320px;grid-template-rows:auto 1fr;gap:8px 28px;padding:8px 16px 12px}
- #stage{grid-row:1/3;grid-column:1}#hint{grid-column:2;font-size:19px;align-items:flex-start;min-height:84px}#side{grid-column:2}
+ main{max-width:1080px;width:100%;margin:0 auto;display:grid;grid-template-columns:1fr 320px;grid-template-rows:auto auto 1fr;gap:8px 28px;padding:8px 16px 12px}
+ #stage{grid-row:1/4;grid-column:1}#modes{grid-column:2}#hint{grid-column:2;font-size:19px;align-items:flex-start;min-height:84px}#side{grid-column:2}
  #goal{display:block;margin:0 0 14px;color:var(--mute)}#steps{display:block;font-size:16px}#steps li{margin:8px 0}#score{margin-top:16px;font-size:15px;flex-wrap:wrap}
  #result{left:auto;right:-348px;width:320px;margin:0}#keys{display:block;margin-top:18px;font-size:14px;color:var(--mute)}footer{max-width:1080px;width:100%;margin:0 auto}}
 @media(max-height:700px) and (max-width:899px){#steps{display:none}#hint{min-height:40px;font-size:15px}}
@@ -51,6 +52,7 @@ dialog .close{width:100%;min-height:48px;border:0;border-radius:10px;background:
 <header><h1>농구 전술 연습장</h1><button class="ghost" id="help">방법</button><button class="ghost" id="set">설정</button></header>
 <nav id="tabs" aria-label="전술 고르기"></nav>
 <main>
+ <div id="modes" role="group" aria-label="공격 1 상황 고르기"><button data-m="mix">섞어서</button><button data-m="a">5번 들어가기</button><button data-m="b">3번 뒤로 돌기</button></div>
  <div id="hint" aria-live="polite"></div>
  <div id="stage"><canvas id="c" aria-label="농구 코트. 우리 팀은 파란 원, 상대 팀은 빨간 X예요."></canvas>
   <div id="result" hidden><b></b><p class="w"></p><ul class="k"></ul><p class="v"></p><div><button id="same">같은 상황 다시</button><button class="next" id="nextb">다음</button></div></div></div>
@@ -66,26 +68,26 @@ dialog .close{width:100%;min-height:48px;border:0;border-radius:10px;background:
  <h2 style="margin-top:16px">선수 이름</h2><p>이 전술에서 맡은 번호에 이름을 넣어요. 이름은 이 기기에만 저장돼요.</p><div id="names"></div>
  <button class="close">닫기</button></dialog>
 <dialog id="dhelp"><h2>움직이는 방법</h2><ul>
- <li><b>끌기</b>: 우리 선수(파란 원)를 끌면 그곳으로 뛰어요. 끄는 동안 시간이 느려져요.</li>
+ <li><b>끌기</b>: 우리 선수(파란 원)를 끌면 그곳으로 뛰어요. 끄는 동안 시간이 느려져요. 엔드라인과 ‘3번 뒤로 돌기’에서는 끈 길 그대로 뛰어요.</li>
  <li><b>누르기</b>: 동료를 누르면 공을 패스해요.</li>
  <li><b>슛</b>: 슛 버튼이나 골대를 눌러요.</li>
- <li><b>공격 1</b>: “시작”을 누르고 기다리세요. 가드가 “들어가!”라고 하면 5번을 골밑으로 보내요. 늦거나 먼저 움직이면 다시 해요. 패스나 슛이 틀려도 바로 멈추고 이유를 알려 줘요.</li>
+ <li><b>공격 1</b>: “시작”을 누르고 상황을 보세요. 가드가 “들어가!”라고 하면 5번을 골밑으로 보내요. 3번이 가까이 있으면 3번에게 주고 1번을 3번 뒤로 돌려요. 늦거나 먼저 움직이면 다시 해요. 패스나 슛이 틀려도 바로 멈추고 이유를 알려 줘요.</li>
  <li><b>공격 2</b>: 2번에게 패스하고 1번을 바로 골밑으로 보내 다시 받아요. 그다음 수비 위치를 보고 슛, 밖으로 빼기, 다른 선수의 컷인 중에서 골라요. 틀리면 바로 멈춰요.</li>
  <li><b>13 압박</b>: “13!”을 누르고, 앞줄 선수를 공 가진 상대 위로 끌면 계속 따라붙어요. 뒷줄은 버튼으로 내리고 올려요.</li></ul>
  <h2>패스 길 색</h2><p>공격 1과 2에서는 멈춘 뒤에만 보여요.</p><ul><li>초록 실선은 안전해요.</li><li>주황 점선은 아슬아슬해요.</li><li>빨간 점선은 끊겨요.</li></ul>
  <h2>성공 기준</h2><p>전술 순서를 지키고 빈 선수가 슛하면 성공이에요. 슛이 빗나가도 성공으로 세요. 압박은 쉬운 슛을 주지 않으면 성공이에요. 상대는 매번 다르게 움직여요.</p>
  <button class="close">닫기</button></dialog>
-<script src="sim.js?v=3"></script>
+<script src="sim.js?v=4"></script>
 <script>
 const {Sim,DRILLS,RIM,D}=Hoops,$=s=>document.querySelector(s),cv=$('#c'),g=cv.getContext('2d');
-const KEY='hoops-drill-v1';let S={drill:'tri',guide:true,level:0,speed:.5,side:0,names:{},stat:{}};
+const KEY='hoops-drill-v1';let S={drill:'tri',guide:true,mode:'mix',level:0,speed:.5,side:0,names:{},stat:{}};
 try{S={...S,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
 if(!DRILLS[S.drill])S.drill='tri';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 let cold=true,sim,flip=false,paused=false,demo=false,demoNext=0,drag=null,sc=20,reps=0,raf=0,last=0,wasRes=null,hint=null;
 const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const stat=()=>S.stat[S.drill]??={n:0,ok:0,run:0,best:0,last:[]};
-function start(variant,who){sim=new Sim(S.drill,{level:+S.level,variant,who});flip=S.side==1||(S.side==2&&reps%2==1);paused=false;drag=null;wasRes=null;demoNext=.8;$('#result').hidden=true;if(sim.d.call&&(demo||!cold))sim.begin();ui();size()}
+function start(variant,who){sim=new Sim(S.drill,{level:+S.level,variant,who,mode:S.mode});flip=S.side==1||(S.side==2&&reps%2==1);paused=false;drag=null;wasRes=null;demoNext=.8;$('#result').hidden=true;if(sim.d.call&&(demo||!cold))sim.begin();ui();size()}
 const guideOn=()=>demo||(S.guide&&!sim.quiz);
 function size(){const v=DRILLS[S.drill].view,H=v[1]-v[0],st=$('#stage'),W=st.clientWidth,h=st.clientHeight;sc=Math.max(8,Math.min(W/15.6,h/H));const r=Math.min(3,devicePixelRatio||1),w=15.6*sc,hh=H*sc;cv.style.width=w+'px';cv.style.height=hh+'px';cv.width=w*r;cv.height=hh*r;g.setTransform(r,0,0,r,0,0)}
 const X=x=>((flip?15-x:x)+.3)*sc,Y=y=>(y-DRILLS[S.drill].view[0])*sc;
@@ -100,13 +102,14 @@ function court(){g.lineWidth=Math.max(1.3,sc*.07);g.strokeStyle=LN;g.setLineDash
  if(full){g.beginPath();g.moveTo(X(0),Y(14));g.lineTo(X(15),Y(14));g.stroke();g.beginPath();g.arc(X(7.5),Y(14),1.8*sc,0,7);g.stroke()}
  g.strokeStyle='#1d2624';g.beginPath();g.moveTo(X(6.6),Y(1.2));g.lineTo(X(8.4),Y(1.2));g.stroke();g.strokeStyle='#b8321f';g.lineWidth=sc*.11;g.beginPath();g.arc(X(RIM.x),Y(RIM.y),.3*sc,0,7);g.stroke()}
 function arrow(a,b,c,dash){const x1=X(a.x),y1=Y(a.y),x2=X(b.x),y2=Y(b.y),t=Math.atan2(y2-y1,x2-x1),L=Math.hypot(x2-x1,y2-y1);if(L<sc*.8)return;g.strokeStyle=g.fillStyle=c;g.lineWidth=sc*.12;g.setLineDash(dash?[sc*.3,sc*.22]:[]);g.beginPath();g.moveTo(x1+Math.cos(t)*sc*.65,y1+Math.sin(t)*sc*.65);g.lineTo(x2-Math.cos(t)*sc*.3,y2-Math.sin(t)*sc*.3);g.stroke();g.setLineDash([]);g.beginPath();for(const k of[0,2.5,-2.5])g.lineTo(x2+Math.cos(t+k)*sc*(k?.42:.05),y2+Math.sin(t+k)*sc*(k?.42:.05));g.fill()}
+function curve(q,c,dash){q=q.map(a=>({x:a.x,y:a.y}));g.strokeStyle=c;g.lineWidth=sc*.12;g.setLineDash(dash?[sc*.3,sc*.22]:[]);g.beginPath();g.moveTo(X(q[0].x),Y(q[0].y));for(let i=1;i<q.length-1;i++){const m=i<q.length-2?{x:(q[i].x+q[i+1].x)/2,y:(q[i].y+q[i+1].y)/2}:{x:q[i].x*.35+q[i+1].x*.65,y:q[i].y*.35+q[i+1].y*.65};g.quadraticCurveTo(X(q[i].x),Y(q[i].y),X(m.x),Y(m.y))}g.stroke();g.setLineDash([]);const a=q[q.length-2],b=q[q.length-1];arrow({x:a.x*.5+b.x*.5,y:a.y*.5+b.y*.5},b,c,false)}
 function draw(now){const w=cv.clientWidth,h=cv.clientHeight;g.clearRect(0,0,w,h);court();const rev=sim.quiz&&sim.result&&sim.decide;const s=rev?{...rev,id:'tri',def:false,result:null,inbound:false,review:true,ball:{x:rev.ours[rev.h].x+.32,y:rev.ours[rev.h].y+.22,h:rev.ours[rev.h]},lane:(a,p)=>({g:rev.lane[p.i]}),shot:p=>({open:rev.open[p.i]}),triangle:()=>rev.tri}:sim,hd=s.ball.h,G=guideOn()||s.review,pulse=still?.5:(Math.sin(now/180)+1)/2;
- if(s.id==='tri'&&(s.review||sim.told)&&s.triangle()){g.fillStyle='#1f4fa826';g.strokeStyle='#1f4fa8';g.lineWidth=sc*.09;g.setLineDash([]);g.beginPath();[2,3,4].forEach(i=>g.lineTo(X(s.ours[i].x),Y(s.ours[i].y)));g.closePath();g.fill();g.stroke()}
+ if(s.id==='tri'&&(s.review||sim.told||sim.B)&&s.triangle()){g.fillStyle='#1f4fa826';g.strokeStyle='#1f4fa8';g.lineWidth=sc*.09;g.setLineDash([]);g.beginPath();sim.triIds.forEach(i=>g.lineTo(X(s.ours[i].x),Y(s.ours[i].y)));g.closePath();g.fill();g.stroke()}
  if(G&&!s.result){
   if(hd&&!s.def)for(const p of s.ours)if(p!==hd){const l=s.lane(hd,p).g;g.strokeStyle=['#b8321f88','#a85b00aa','#14795a99'][l];g.lineWidth=sc*(l==2?.1:.07);g.setLineDash(l==2?[]:l?[sc*.35,sc*.2]:[sc*.1,sc*.22]);g.beginPath();g.moveTo(X(hd.x),Y(hd.y));g.lineTo(X(p.x),Y(p.y));g.stroke()}g.setLineDash([]);
-  if(hint&&!s.review&&hint.x!=null&&!drag){const p=s.ours[hint.id];arrow(p,hint,'#1f4fa8',true);g.strokeStyle='#1f4fa8';g.lineWidth=sc*.1;g.beginPath();g.arc(X(hint.x),Y(hint.y),sc*(.7+pulse*.25),0,7);g.stroke()}}
- if(!s.review)for(const p of s.ours){const tx={x:p.tx,y:p.ty};if(!s.def&&D(p,tx)>.7&&!s.result)arrow(p,tx,'#1f4fa877',false)}
- if(drag&&drag.moved)arrow(s.ours[drag.i],drag,'#1f4fa8',false);
+  if(hint&&!s.review&&hint.x!=null&&!drag){const p=s.ours[hint.id];if(hint.via?.length)curve([p,...hint.via,hint],'#1f4fa8',true);else arrow(p,hint,'#1f4fa8',true);g.strokeStyle='#1f4fa8';g.lineWidth=sc*.1;g.beginPath();g.arc(X(hint.x),Y(hint.y),sc*(.7+pulse*.25),0,7);g.stroke()}}
+ if(!s.review)for(const p of s.ours){const tx={x:p.tx,y:p.ty};if(!s.def&&!s.result&&!(drag&&drag.i===p.i)){if(p.path?.length)curve([p,tx,...p.path],'#1f4fa877',false);else if(D(p,tx)>.7)arrow(p,tx,'#1f4fa877',false)}}
+ if(drag&&drag.moved){const p=s.ours[drag.i];if(p.path?.length)curve([p,{x:p.tx,y:p.ty},...p.path],'#1f4fa8',false);else arrow(p,drag,'#1f4fa8',false)}
  g.textAlign='center';g.textBaseline='middle';const R=sc*.58;
  for(const o of s.opp){const x=X(o.x),y=Y(o.y),r=R*.62;g.strokeStyle='#fff';g.lineWidth=sc*.42;g.lineCap='round';for(const c of['#f8faf9','#b8321f']){g.strokeStyle=c;g.lineWidth=sc*(c=='#b8321f'?.2:.42);g.beginPath();g.moveTo(x-r,y-r);g.lineTo(x+r,y+r);g.moveTo(x+r,y-r);g.lineTo(x-r,y+r);g.stroke()}g.lineCap='butt'}
  for(const p of s.ours){const x=X(p.x),y=Y(p.y);
@@ -122,10 +125,10 @@ function bubble(p,t){const f=Math.max(15,sc*.75);g.font=`700 ${f}px system-ui,sa
 /* 화면 글자 */
 function ui(){const d=DRILLS[S.drill];$('#goal').textContent=d.goal;$('#line').hidden=!sim.def;$('#pause').textContent=paused?'계속':'멈춤';$('#demo').textContent=demo?'시범 끄기':'시범';
  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===S.drill));
- $('#steps').hidden=!!d.quiz&&!demo;$('#steps').innerHTML=d.steps.map(t=>`<li>${t}</li>`).join('');const t=stat();$('#stat').textContent=t.n?`${t.n}번 중 ${t.ok}번 성공 · 연속 ${t.run} (최고 ${t.best})`:'아직 기록이 없어요';$('#dots').innerHTML=t.last.map(o=>`<i class="${o?'ok':''}"></i>`).join('');live()}
+ $('#steps').hidden=!!d.quiz&&!demo;$('#modes').hidden=S.drill!=='tri';document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===S.mode));$('#steps').innerHTML=sim.steps.map(t=>`<li>${t}</li>`).join('');const t=stat();$('#stat').textContent=t.n?`${t.n}번 중 ${t.ok}번 성공 · 연속 ${t.run} (최고 ${t.best})`:'아직 기록이 없어요';$('#dots').innerHTML=t.last.map(o=>`<i class="${o?'ok':''}"></i>`).join('');live()}
 let htxt='',buzz=false;
 function live(){const s=sim;hint=s.hint();[...$('#steps').children].forEach((l,i)=>l.classList.toggle('on',!!s.done[i]));
- let t=s.result?'':paused?'멈췄어요. 이 상태에서 다음 움직임을 정할 수 있어요.':sim.quiz&&!demo?(!s.d.call?(s.started?'':'준비되면 첫 패스로 시작하세요.'):!s.started?'“시작”을 누르고 가드의 지시를 기다리세요.':!s.told?'가드의 지시를 기다리세요.':!s.done[0]?'가드: “5번, 들어가!”':''):guideOn()?hint?.text||'':s.started?'':(s.def?'“13!”을 외치면 시작해요.':'첫 움직임을 하면 시작해요.');
+ let t=s.result?'':paused?'멈췄어요. 이 상태에서 다음 움직임을 정할 수 있어요.':sim.quiz&&!demo?(!s.d.call?(s.started?'':'준비되면 첫 패스로 시작하세요.'):!s.started?'“시작”을 누르고 어떤 상황인지 보세요.':s.B?(s.done[0]?'':'가드가 부르는지, 3번이 가까운지 보세요.'):!s.told?'가드가 부르는지, 3번이 가까운지 보세요.':!s.done[0]?'가드: “5번, 들어가!”':''):guideOn()?hint?.text||'':s.started?'':(s.def?'“13!”을 외치면 시작해요.':'첫 움직임을 하면 시작해요.');
  if(t!==htxt)$('#hint').textContent=htxt=t;
  const a=$('#act');a.textContent=s.def?(s.called?'압박 중':'13!'):'슛';a.disabled=!!s.result||(s.def?s.called:!(s.ball.h&&!s.inbound));if(s.d.call&&!s.started)a.textContent='시작';
  if(s.told&&!buzz){buzz=true;if(!demo)navigator.vibrate?.(80)}if(!s.told)buzz=false;
@@ -140,8 +143,10 @@ function frame(now){const dt=Math.min(.05,(now-last)/1000||0);last=now;
 cv.onpointerdown=e=>{if(sim.result||demo)return;const p=inv(e);let b=null,m=Math.max(1.15,24/sc);for(const q of sim.ours){const d=D(q,p);if(d<m){m=d;b=q}}
  if(b){drag={i:b.i,x:p.x,y:p.y,sx:p.x,sy:p.y,moved:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}}
  else if(D(p,RIM)<1.1)sim.shoot()};
-cv.onpointermove=e=>{if(!drag)return;const p=inv(e);drag.x=p.x;drag.y=p.y;if(Math.hypot(p.x-drag.sx,p.y-drag.sy)>.55)drag.moved=true;if(drag.moved&&!sim.def)sim.move(drag.i,p.x,p.y)};
+cv.onpointermove=e=>{if(!drag)return;const p=inv(e);drag.x=p.x;drag.y=p.y;if(Math.hypot(p.x-drag.sx,p.y-drag.sy)>.55)drag.moved=true;if(drag.moved&&!sim.def){if(!sim.curvy){sim.move(drag.i,p.x,p.y);return}
+ const q=sim.ours[drag.i],l=drag.last;if(!l){sim.route(drag.i,[p]);drag.last=p}else if(D(l,p)>.45){q.path.push(sim.bounds(q,p.x,p.y));drag.last=p}}};
 cv.onpointerup=e=>{if(!drag)return;const d=drag;drag=null;if(!d.moved){if(!sim.def)sim.pass(d.i);live();return}
+ if(sim.curvy){const q=sim.ours[d.i];if(d.last&&D(d.last,d)>.1)q.path.push(sim.bounds(q,d.x,d.y));live();return}
  if(sim.def){let o=sim.opp.find(o=>D(o,d)<1.3);if(o)sim.chase(d.i,o.i);else sim.move(d.i,d.x,d.y)}live()};
 cv.onpointercancel=()=>drag=null;
 const act=()=>{if(demo)return;if(sim.d.call&&!sim.started){cold=false;sim.begin();live();return}sim.def?sim.call13():sim.shoot();live()},line=()=>{if(!demo&&sim.called){sim.setLine(sim.line==='up'?'down':'up');live()}},pause=()=>{if(sim.result)return;paused=!paused;ui()};
@@ -150,6 +155,7 @@ $('#nextb').onclick=()=>{cold=false;start()};$('#same').onclick=()=>{cold=false;
 addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||/INPUT|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase();
  if(k>='1'&&k<='5'&&!demo){sim.pass(k-1)}else if(k===' '){e.preventDefault();act()}else if(k==='l')line();else if(k==='p')pause();else if(k==='enter'&&sim.result){e.preventDefault();cold=false;sim.result.redo?start(sim.variant,sim.who??undefined):start()}});
 $('#tabs').innerHTML=Object.entries(DRILLS).map(([k,d])=>`<button data-d="${k}"><small>${d.kind}</small>${d.name}</button>`).join('');
+$('#modes').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.mode=b.dataset.m;demo=false;cold=true;save();start()};
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.drill=b.dataset.d;demo=false;cold=true;save();start()};
 function bind(id,k,num){const e=$(id);if(e.type==='checkbox'){e.checked=S[k];e.onchange=()=>{S[k]=e.checked;save();live()}}else{e.value=S[k];e.onchange=()=>{S[k]=+e.value;save();if(k!=='speed')start()}}}
 bind('#guide','guide');bind('#level','level');bind('#speed','speed');bind('#side2','side');
